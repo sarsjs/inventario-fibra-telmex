@@ -4,6 +4,7 @@ import { RequireAuth, RequireRole } from './auth/guards';
 import { useAuth } from './auth/AuthContext';
 import { AppLayout } from './layout/AppLayout';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
+import { CatalogPage } from './pages/admin/CatalogPage';
 import { UsersPage } from './pages/admin/UsersPage';
 import { ForbiddenPage } from './pages/ForbiddenPage';
 import { InstallerDashboard } from './pages/installer/InstallerDashboard';
@@ -40,6 +41,22 @@ const router = createBrowserRouter([
         ),
       },
       {
+        path: 'admin/catalog',
+        element: (
+          <RequireRole role="administrator">
+            <CatalogPage />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'admin/inventory',
+        element: (
+          <RequireRole role="administrator">
+            <AdminDashboard />
+          </RequireRole>
+        ),
+      },
+      {
         path: 'admin/users',
         element: (
           <RequireRole role="administrator">
@@ -49,6 +66,22 @@ const router = createBrowserRouter([
       },
       {
         path: 'warehouse',
+        element: (
+          <RequireRole role="warehouse_manager">
+            <WarehouseDashboard />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'warehouse/inventory',
+        element: (
+          <RequireRole role="warehouse_manager">
+            <WarehouseDashboard />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'warehouse/serials',
         element: (
           <RequireRole role="warehouse_manager">
             <WarehouseDashboard />

@@ -20,10 +20,16 @@ export function navItemsForRole(role: Role): NavItem[] {
     case 'administrator':
       return [
         { to: '/admin', label: 'Panel' },
+        { to: '/admin/catalog', label: 'Catálogo' },
+        { to: '/admin/inventory', label: 'Inventario' },
         { to: '/admin/users', label: 'Usuarios' },
       ];
     case 'warehouse_manager':
-      return [{ to: '/warehouse', label: 'Almacén' }];
+      return [
+        { to: '/warehouse', label: 'Panel' },
+        { to: '/warehouse/inventory', label: 'Inventario' },
+        { to: '/warehouse/serials', label: 'Series' },
+      ];
     case 'installer':
       return [{ to: '/installer', label: 'Mis materiales' }];
   }

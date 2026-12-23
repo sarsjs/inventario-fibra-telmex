@@ -11,6 +11,10 @@ import { HealthModule } from './modules/health/health.module';
 import { InvitationsModule } from './invitations/invitations.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { UsersModule } from './users/users.module';
+import { CategoriesModule } from './categories/categories.module';
+import { ProductsModule } from './products/products.module';
+import { WarehousesModule } from './warehouses/warehouses.module';
+import { StockModule } from './stock/stock.module';
 
 @Module({
   imports: [
@@ -22,6 +26,10 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     AuthModule,
     HealthModule,
+    CategoriesModule,
+    ProductsModule,
+    WarehousesModule,
+    StockModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
