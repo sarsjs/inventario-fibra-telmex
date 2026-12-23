@@ -229,6 +229,9 @@ importers:
       class-validator:
         specifier: 0.15.1
         version: 0.15.1
+      dotenv:
+        specifier: 17.4.2
+        version: 17.4.2
       firebase-admin:
         specifier: 14.7.0
         version: 14.7.0(@firebase/app-compat@0.5.24)(@firebase/app@0.16.8)

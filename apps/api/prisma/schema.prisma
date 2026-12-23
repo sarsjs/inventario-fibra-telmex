@@ -31,6 +31,25 @@ enum MovementType {
   reservation
 }
 
+enum AssignmentStatus {
+  in_transit
+  pending_confirmation
+  open
+  closed
+}
+
+enum ReturnStatus {
+  pending
+  approved
+  rejected
+}
+
+enum ReturnCondition {
+  good
+  damaged
+  incomplete
+}
+
 enum SerialStatus {
   available
   assigned
@@ -52,6 +71,13 @@ model User {
   lastLoginAt DateTime?  @map("last_login_at")
   createdAt   DateTime   @default(now()) @map("created_at")
   updatedAt   DateTime   @updatedAt @map("updated_at")
+  issuedAssignments MaterialAssignment[] @relation("AssignmentInstaller")
+  createdAssignments MaterialAssignment[] @relation("AssignmentCreator")
+  acknowledgedAssignments MaterialAssignment[] @relation("AssignmentAcknowledgedBy")
+  confirmedAssignments MaterialAssignment[] @relation("AssignmentConfirmedBy")
+  reviewedReturns MaterialReturn[] @relation("ReturnReviewer")
+  recordedConsumptions MaterialConsumption[]
+  processedReturns MaterialReturn[]
   @@map("users")
 }
 
@@ -107,6 +133,7 @@ model Product {
   updatedAt     DateTime @updatedAt @map("updated_at")
   serialNumbers SerialNumber[]
   stockItems    StockItem[]
+  assignmentLines AssignmentLine[]
   @@index([categoryId])
   @@map("products")
 }
@@ -120,6 +147,7 @@ model Warehouse {
   active    Boolean  @default(true)
   createdAt DateTime @default(now()) @map("created_at")
   stockItems StockItem[]
+  assignments MaterialAssignment[]
   @@map("warehouses")
 }
 
@@ -150,6 +178,7 @@ model SerialNumber {
   createdAt   DateTime        @default(now()) @map("created_at")
   updatedAt   DateTime        @updatedAt @map("updated_at")
   movements   StockMovement[]
+  assignmentLines AssignmentLine[]
 
   @@index([productId])
   @@index([warehouseId])
@@ -169,9 +198,93 @@ model StockMovement {
   destinationWarehouseId String? @map("destination_warehouse_id")
   actorId       String       @map("actor_id")
   notes         String?
+  idempotencyKey String?    @unique @map("idempotency_key")
   createdAt     DateTime     @default(now()) @map("created_at")
   @@index([productId])
   @@index([actorId])
   @@index([createdAt])
   @@map("stock_movements")
+}
+
+// Material issued to an installer, tracked until every line is consumed or returned.
+model MaterialAssignment {
+  id          String           @id @default(uuid())
+  installerId String           @map("installer_id")
+  installer   User             @relation("AssignmentInstaller", fields: [installerId], references: [id])
+  createdById String           @map("created_by_id")
+  createdBy   User             @relation("AssignmentCreator", fields: [createdById], references: [id])
+  warehouseId String           @map("warehouse_id")
+  warehouse   Warehouse        @relation(fields: [warehouseId], references: [id])
+  status      AssignmentStatus @default(in_transit)
+  installerAcknowledgedAt DateTime? @map("installer_acknowledged_at")
+  installerAcknowledgedById String? @map("installer_acknowledged_by_id")
+  installerAcknowledgedBy User? @relation("AssignmentAcknowledgedBy", fields: [installerAcknowledgedById], references: [id])
+  managerConfirmedAt DateTime? @map("manager_confirmed_at")
+  managerConfirmedById String? @map("manager_confirmed_by_id")
+  managerConfirmedBy User? @relation("AssignmentConfirmedBy", fields: [managerConfirmedById], references: [id])
+  notes       String?
+  idempotencyKey String?       @unique @map("idempotency_key")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+  lines       AssignmentLine[]
+  @@index([installerId, status])
+  @@index([createdAt])
+  @@map("material_assignments")
+}
+
+model AssignmentLine {
+  id             String              @id @default(uuid())
+  assignmentId   String              @map("assignment_id")
+  assignment     MaterialAssignment  @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  productId      String              @map("product_id")
+  product        Product             @relation(fields: [productId], references: [id])
+  serialNumberId String?             @map("serial_number_id")
+  serialNumber   SerialNumber?       @relation(fields: [serialNumberId], references: [id])
+  quantity       Decimal
+  consumed       Decimal             @default(0)
+  returned       Decimal             @default(0)
+  consumptions   MaterialConsumption[]
+  returns        MaterialReturn[]
+  @@index([assignmentId])
+  @@map("assignment_lines")
+}
+
+model MaterialConsumption {
+  id           String        @id @default(uuid())
+  lineId       String        @map("line_id")
+  line         AssignmentLine @relation(fields: [lineId], references: [id])
+  quantity     Decimal
+  recordedById String        @map("recorded_by_id")
+  recordedBy   User          @relation(fields: [recordedById], references: [id])
+  idempotencyKey String?     @unique @map("idempotency_key")
+  workOrder    String?       @map("work_order")
+  latitude     Decimal?
+  longitude    Decimal?
+  notes        String?
+  createdAt    DateTime      @default(now()) @map("created_at")
+  @@index([lineId])
+  @@map("material_consumptions")
+}
+
+model MaterialReturn {
+  id           String         @id @default(uuid())
+  lineId       String         @map("line_id")
+  line         AssignmentLine @relation(fields: [lineId], references: [id])
+  quantity     Decimal
+  returnedById String         @map("returned_by_id")
+  returnedBy   User           @relation(fields: [returnedById], references: [id])
+  idempotencyKey String?      @unique @map("idempotency_key")
+  status       ReturnStatus   @default(pending)
+  condition    ReturnCondition?
+  reviewedById String?        @map("reviewed_by_id")
+  reviewedBy   User?          @relation("ReturnReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?      @map("reviewed_at")
+  resolutionNotes String?     @map("resolution_notes")
+  latitude     Decimal?
+  longitude    Decimal?
+  notes        String?
+  createdAt    DateTime       @default(now()) @map("created_at")
+  @@index([lineId])
+  @@index([status, createdAt])
+  @@map("material_returns")
 }

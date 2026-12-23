@@ -1,14 +1,317 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
+import { apiRequest } from '../../lib/api';
+
+type Installer = { id: string; name: string; email: string };
+type Warehouse = { id: string; name: string };
+type Product = { id: string; sku: string; name: string; requiresSerial: boolean; active: boolean };
+type Serial = { id: string; serial: string; status: string };
+type Assignment = {
+  id: string;
+  status: string;
+  installer: Installer;
+  warehouse: Warehouse;
+  lines: { id: string; quantity: string; product: Product; serialNumber?: Serial | null }[];
+};
+type ReturnRequest = {
+  id: string;
+  quantity: string;
+  status: string;
+  notes?: string | null;
+  line: { product: Product; assignment: { installer: Installer; warehouse: Warehouse } };
+};
 
 export function WarehouseDashboard() {
-  const { user } = useAuth();
+  const { token } = useAuth();
+  const qc = useQueryClient();
+  const [installerId, setInstallerId] = useState('');
+  const [warehouseId, setWarehouseId] = useState('');
+  const [productId, setProductId] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [serialId, setSerialId] = useState('');
+  const [condition, setCondition] = useState<'good' | 'damaged' | 'incomplete'>('good');
+  const installers = useQuery({
+    queryKey: ['installers'],
+    queryFn: () => apiRequest<Installer[]>('/v1/assignments/installers', token!),
+    enabled: Boolean(token),
+  });
+  const warehouses = useQuery({
+    queryKey: ['warehouses'],
+    queryFn: () => apiRequest<Warehouse[]>('/v1/warehouses', token!),
+    enabled: Boolean(token),
+  });
+  const products = useQuery({
+    queryKey: ['products'],
+    queryFn: () => apiRequest<Product[]>('/v1/products', token!),
+    enabled: Boolean(token),
+  });
+  const serials = useQuery({
+    queryKey: ['serials', productId, warehouseId],
+    queryFn: () =>
+      apiRequest<Serial[]>(
+        '/v1/stock/serials?productId=' + productId + '&warehouseId=' + warehouseId,
+        token!,
+      ),
+    enabled: Boolean(token && productId && warehouseId),
+  });
+  const assignments = useQuery({
+    queryKey: ['assignments'],
+    queryFn: () => apiRequest<Assignment[]>('/v1/assignments', token!),
+    enabled: Boolean(token),
+  });
+  const returns = useQuery({
+    queryKey: ['returns'],
+    queryFn: () => apiRequest<ReturnRequest[]>('/v1/returns', token!),
+    enabled: Boolean(token),
+  });
+  const product = (products.data || []).find((item) => item.id === productId);
+  const issue = useMutation({
+    mutationFn: () =>
+      apiRequest('/v1/assignments', token!, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({
+          installerId,
+          warehouseId,
+          lines: [
+            {
+              productId,
+              quantity: product?.requiresSerial ? 1 : Number(quantity),
+              ...(product?.requiresSerial ? { serialNumberId: serialId } : {}),
+            },
+          ],
+        }),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['assignments'] });
+      void qc.invalidateQueries({ queryKey: ['stock'] });
+      setQuantity('1');
+      setSerialId('');
+    },
+  });
+  const confirm = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest('/v1/assignments/' + id + '/confirm', token!, { method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['assignments'] }),
+  });
+  const review = useMutation({
+    mutationFn: (value: { id: string; decision: 'approve' | 'reject' }) =>
+      apiRequest('/v1/returns/' + value.id + '/' + value.decision, token!, {
+        method: 'POST',
+        body: JSON.stringify(value.decision === 'approve' ? { condition } : {}),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['returns'] });
+      void qc.invalidateQueries({ queryKey: ['assignments'] });
+      void qc.invalidateQueries({ queryKey: ['stock'] });
+    },
+  });
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-bold text-white">Almacén</h1>
-      <p className="text-slate-400">Sesión de {user!.email}</p>
-      <p className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-400">
-        Las funciones de almacén (entradas, inventario, entregas) se implementan en Fase 2.
-      </p>
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-white">Entregas a instaladores</h1>
+      <form
+        className="grid gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4 md:grid-cols-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          issue.mutate();
+        }}
+      >
+        <label className="space-y-1 text-sm text-slate-300">
+          Instalador
+          <select
+            required
+            value={installerId}
+            onChange={(event) => setInstallerId(event.target.value)}
+            className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
+          >
+            <option value="">Selecciona instalador</option>
+            {(installers.data || []).map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name} · {item.email}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="space-y-1 text-sm text-slate-300">
+          Almacén
+          <select
+            required
+            value={warehouseId}
+            onChange={(event) => setWarehouseId(event.target.value)}
+            className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
+          >
+            <option value="">Selecciona almacén</option>
+            {(warehouses.data || []).map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="space-y-1 text-sm text-slate-300">
+          Producto
+          <select
+            required
+            value={productId}
+            onChange={(event) => {
+              setProductId(event.target.value);
+              setSerialId('');
+            }}
+            className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
+          >
+            <option value="">Selecciona producto</option>
+            {(products.data || [])
+              .filter((item) => item.active)
+              .map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.sku} · {item.name}
+                  {item.requiresSerial ? ' · requiere serie' : ''}
+                </option>
+              ))}
+          </select>
+        </label>
+        {product?.requiresSerial ? (
+          <label className="space-y-1 text-sm text-slate-300">
+            Serie
+            <select
+              required
+              value={serialId}
+              onChange={(event) => setSerialId(event.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
+            >
+              <option value="">Selecciona serie</option>
+              {(serials.data || [])
+                .filter((item) => item.status === 'available')
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.serial}
+                  </option>
+                ))}
+            </select>
+          </label>
+        ) : (
+          <label className="space-y-1 text-sm text-slate-300">
+            Cantidad
+            <input
+              required
+              min="0.001"
+              step="any"
+              type="number"
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
+            />
+          </label>
+        )}
+        <div className="md:col-span-2">
+          <button
+            disabled={issue.isPending}
+            className="rounded-lg bg-sky-600 px-4 py-2 font-semibold text-white"
+          >
+            {issue.isPending ? 'Registrando…' : 'Emitir entrega'}
+          </button>
+        </div>
+        {issue.error && (
+          <p role="alert" className="md:col-span-2 text-rose-300">
+            {issue.error.message}
+          </p>
+        )}
+      </form>
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold text-white">Entregas recientes</h2>
+        {(assignments.data || []).map((item) => (
+          <article
+            key={item.id}
+            className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300"
+          >
+            <div className="flex flex-wrap justify-between gap-2">
+              <strong className="text-white">{item.installer.name}</strong>
+              <span>
+                {item.warehouse.name} ·{' '}
+                {item.status === 'in_transit'
+                  ? 'En tránsito'
+                  : item.status === 'pending_confirmation'
+                    ? 'Acusada por instalador'
+                    : item.status === 'open'
+                      ? 'Confirmada'
+                      : 'Cerrada'}
+              </span>
+            </div>
+            {item.status === 'pending_confirmation' && (
+              <button
+                disabled={confirm.isPending}
+                onClick={() => confirm.mutate(item.id)}
+                className="mt-2 rounded-lg bg-sky-700 px-3 py-2 text-white"
+              >
+                Confirmar entrega
+              </button>
+            )}
+            <ul className="mt-2">
+              {item.lines.map((line) => (
+                <li key={line.id}>
+                  {line.product.sku} · {line.product.name} · {line.quantity}
+                  {line.serialNumber ? ' · Serie ' + line.serialNumber.serial : ''}
+                </li>
+              ))}
+            </ul>
+          </article>
+        ))}
+        {confirm.error && (
+          <p role="alert" className="text-rose-300">
+            {confirm.error.message}
+          </p>
+        )}
+      </section>
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold text-white">Devoluciones para revisar</h2>
+        <label className="block max-w-xs space-y-1 text-sm text-slate-300">
+          Condición al aprobar
+          <select
+            value={condition}
+            onChange={(event) => setCondition(event.target.value as typeof condition)}
+            className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
+          >
+            <option value="good">Buena · reingresar a stock</option>
+            <option value="damaged">Dañada · no reingresar</option>
+            <option value="incomplete">Incompleta · no reingresar</option>
+          </select>
+        </label>
+        {(returns.data || [])
+          .filter((item) => item.status === 'pending')
+          .map((item) => (
+            <article
+              key={item.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300"
+            >
+              <span>
+                {item.line.assignment.installer.name} · {item.line.assignment.warehouse.name} ·{' '}
+                {item.quantity} de {item.line.product.name}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  disabled={review.isPending}
+                  onClick={() => review.mutate({ id: item.id, decision: 'approve' })}
+                  className="rounded-lg bg-emerald-700 px-3 py-2 text-white"
+                >
+                  Aprobar
+                </button>
+                <button
+                  disabled={review.isPending}
+                  onClick={() => review.mutate({ id: item.id, decision: 'reject' })}
+                  className="rounded-lg bg-rose-800 px-3 py-2 text-white"
+                >
+                  Rechazar
+                </button>
+              </div>
+            </article>
+          ))}
+        {review.error && (
+          <p role="alert" className="text-rose-300">
+            {review.error.message}
+          </p>
+        )}
+      </section>
     </div>
   );
 }

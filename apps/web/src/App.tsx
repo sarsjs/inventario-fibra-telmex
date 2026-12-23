@@ -9,6 +9,7 @@ import { UsersPage } from './pages/admin/UsersPage';
 import { ForbiddenPage } from './pages/ForbiddenPage';
 import { InstallerDashboard } from './pages/installer/InstallerDashboard';
 import { WarehouseDashboard } from './pages/warehouse/WarehouseDashboard';
+import { InventoryPage } from './pages/warehouse/InventoryPage';
 import type { Role } from './lib/types';
 
 function RoleHomeRedirect() {
@@ -52,7 +53,7 @@ const router = createBrowserRouter([
         path: 'admin/inventory',
         element: (
           <RequireRole role="administrator">
-            <AdminDashboard />
+            <InventoryPage />
           </RequireRole>
         ),
       },
@@ -76,7 +77,7 @@ const router = createBrowserRouter([
         path: 'warehouse/inventory',
         element: (
           <RequireRole role="warehouse_manager">
-            <WarehouseDashboard />
+            <InventoryPage />
           </RequireRole>
         ),
       },
@@ -84,7 +85,7 @@ const router = createBrowserRouter([
         path: 'warehouse/serials',
         element: (
           <RequireRole role="warehouse_manager">
-            <WarehouseDashboard />
+            <InventoryPage />
           </RequireRole>
         ),
       },

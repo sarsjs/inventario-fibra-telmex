@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
+import { apiRequest } from '../../lib/api';
 
 interface Category {
   id: string;
@@ -16,34 +17,17 @@ interface Product {
   requiresSerial: boolean;
 }
 
-async function apiGet<T>(path: string, token: string): Promise<T> {
-  const res = await fetch(`http://localhost:3000${path}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) throw new Error(`${res.status}`);
-  return res.json();
-}
-async function apiPost<T>(path: string, token: string, body: unknown): Promise<T> {
-  const res = await fetch(`http://localhost:3000${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${res.status}`);
-  return res.json();
-}
-
 export function CatalogPage() {
   const { token } = useAuth();
   const qc = useQueryClient();
   const cats = useQuery({
     queryKey: ['categories'],
-    queryFn: () => apiGet<Category[]>('/v1/categories', token!),
+    queryFn: () => apiRequest<Category[]>('/v1/categories', token!),
     enabled: Boolean(token),
   });
   const prods = useQuery({
     queryKey: ['products'],
-    queryFn: () => apiGet<Product[]>('/v1/products', token!),
+    queryFn: () => apiRequest<Product[]>('/v1/products', token!),
     enabled: Boolean(token),
   });
 
@@ -56,7 +40,7 @@ export function CatalogPage() {
 
   const createProd = useMutation({
     mutationFn: (b: { sku: string; name: string; categoryId: string; requiresSerial: boolean }) =>
-      apiPost('/v1/products', token!, b),
+      apiRequest('/v1/products', token!, { method: 'POST', body: JSON.stringify(b) }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['products'] });
       setSku('');
@@ -64,7 +48,8 @@ export function CatalogPage() {
     },
   });
   const createCat = useMutation({
-    mutationFn: (b: { name: string; unit: string }) => apiPost('/v1/categories', token!, b),
+    mutationFn: (b: { name: string; unit: string }) =>
+      apiRequest('/v1/categories', token!, { method: 'POST', body: JSON.stringify(b) }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['categories'] });
       setCatName('');

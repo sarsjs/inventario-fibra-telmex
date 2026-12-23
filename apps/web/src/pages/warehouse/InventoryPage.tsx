@@ -1,12 +1,32 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../auth/AuthContext';
 import { useState } from 'react';
+import { apiRequest } from '../../lib/api';
 
+interface ProductOption {
+  id: string;
+  sku: string;
+  name: string;
+  requiresSerial: boolean;
+  active: boolean;
+}
+interface WarehouseOption {
+  id: string;
+  name: string;
+}
 interface StockRow {
   id: string;
-  product: { sku: string; name: string; category: { name: string } };
-  warehouse: { name: string };
+  product: {
+    id: string;
+    sku: string;
+    name: string;
+    requiresSerial: boolean;
+    category: { name: string };
+  };
+  warehouse: { id: string; name: string };
   quantity: number;
+  availableSerialCount?: number | null;
+  serialDifference?: number | null;
 }
 interface SerialRow {
   id: string;
@@ -15,25 +35,83 @@ interface SerialRow {
   product: { sku: string; name: string };
 }
 
-async function apiGet<T>(path: string, token: string): Promise<T> {
-  const res = await fetch(`http://localhost:3000${path}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  return res.json();
-}
-
 export function InventoryPage() {
   const { token } = useAuth();
   const [mode, setMode] = useState<'stock' | 'serials'>('stock');
+  const [productId, setProductId] = useState('');
+  const [warehouseId, setWarehouseId] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [serial, setSerial] = useState('');
+  const [counts, setCounts] = useState<Record<string, string>>({});
+  const [adjustmentReason, setAdjustmentReason] = useState('');
+  const qc = useQueryClient();
+  const products = useQuery({
+    queryKey: ['products'],
+    queryFn: () => apiRequest<ProductOption[]>('/v1/products', token!),
+    enabled: Boolean(token),
+  });
+  const warehouses = useQuery({
+    queryKey: ['warehouses'],
+    queryFn: () => apiRequest<WarehouseOption[]>('/v1/warehouses', token!),
+    enabled: Boolean(token),
+  });
+  const chosenProduct = products.data?.find((item) => item.id === productId);
+  const updateStock = useMutation({
+    mutationFn: () =>
+      apiRequest('/v1/stock/entry', token!, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({ productId, warehouseId, quantity: Number(quantity) }),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['stock'] });
+      setQuantity('1');
+    },
+  });
+  const addSerial = useMutation({
+    mutationFn: () =>
+      apiRequest('/v1/stock/serials', token!, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({ productId, warehouseId, serial }),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['serials'] });
+      void qc.invalidateQueries({ queryKey: ['stock'] });
+      setSerial('');
+    },
+  });
   const stock = useQuery({
     queryKey: ['stock'],
-    queryFn: () => apiGet<StockRow[]>('/v1/stock', token!),
+    queryFn: () => apiRequest<StockRow[]>('/v1/stock', token!),
     enabled: Boolean(token),
   });
   const serials = useQuery({
     queryKey: ['serials'],
-    queryFn: () => apiGet<SerialRow[]>('/v1/stock/serials', token!),
+    queryFn: () => apiRequest<SerialRow[]>('/v1/stock/serials', token!),
     enabled: Boolean(token),
+  });
+  const reconciliation = useQuery({
+    queryKey: ['reconciliation'],
+    queryFn: () => apiRequest<StockRow[]>('/v1/stock/reconciliation', token!),
+    enabled: Boolean(token),
+  });
+  const adjustStock = useMutation({
+    mutationFn: (row: StockRow) =>
+      apiRequest('/v1/stock/adjust', token!, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({
+          productId: row.product.id,
+          warehouseId: row.warehouse.id,
+          countedQuantity: Number(counts[row.id] ?? row.quantity),
+          notes: adjustmentReason,
+        }),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['stock'] });
+      void qc.invalidateQueries({ queryKey: ['reconciliation'] });
+    },
   });
 
   return (
@@ -53,6 +131,87 @@ export function InventoryPage() {
           Series
         </button>
       </div>
+
+      <form
+        className="grid gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4 md:grid-cols-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (chosenProduct?.requiresSerial) addSerial.mutate();
+          else updateStock.mutate();
+        }}
+      >
+        <label className="space-y-1 text-sm text-slate-300">
+          Producto
+          <select
+            required
+            value={productId}
+            onChange={(event) => setProductId(event.target.value)}
+            className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
+          >
+            <option value="">Selecciona producto</option>
+            {(products.data ?? [])
+              .filter((item) => item.active)
+              .map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.sku} · {item.name}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className="space-y-1 text-sm text-slate-300">
+          Almacén
+          <select
+            required
+            value={warehouseId}
+            onChange={(event) => setWarehouseId(event.target.value)}
+            className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
+          >
+            <option value="">Selecciona almacén</option>
+            {(warehouses.data ?? []).map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {chosenProduct?.requiresSerial ? (
+          <label className="space-y-1 text-sm text-slate-300">
+            Número de serie
+            <input
+              required
+              value={serial}
+              onChange={(event) => setSerial(event.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
+            />
+          </label>
+        ) : (
+          <label className="space-y-1 text-sm text-slate-300">
+            Cantidad
+            <input
+              required
+              min="0.001"
+              step="any"
+              type="number"
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
+            />
+          </label>
+        )}
+        <div className="flex items-end">
+          <button
+            disabled={updateStock.isPending || addSerial.isPending}
+            className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white"
+          >
+            {chosenProduct?.requiresSerial ? 'Registrar serie' : 'Registrar entrada'}
+          </button>
+        </div>
+        {(updateStock.error || addSerial.error) && (
+          <p role="alert" className="md:col-span-4 text-rose-300">
+            {(updateStock.error || addSerial.error)?.message}
+          </p>
+        )}
+      </form>
 
       {mode === 'stock' && (
         <div className="rounded-xl border border-slate-800">
@@ -79,6 +238,83 @@ export function InventoryPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {mode === 'stock' && (
+        <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
+          <div>
+            <h2 className="font-semibold text-white">Conciliación de existencias</h2>
+            <p className="text-sm text-slate-400">
+              Captura el conteo físico. Cada diferencia genera un movimiento de ajuste auditado.
+            </p>
+          </div>
+          <label className="block max-w-xl space-y-1 text-sm text-slate-300">
+            Motivo del ajuste
+            <input
+              required
+              value={adjustmentReason}
+              onChange={(event) => setAdjustmentReason(event.target.value)}
+              placeholder="Conteo físico, folio o motivo"
+              className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
+            />
+          </label>
+          {reconciliation.error && (
+            <p role="alert" className="text-rose-300">
+              {reconciliation.error.message}
+            </p>
+          )}
+          {adjustStock.error && (
+            <p role="alert" className="text-rose-300">
+              {adjustStock.error.message}
+            </p>
+          )}
+          <div className="space-y-2">
+            {(reconciliation.data ?? []).map((row) => (
+              <div
+                key={row.id}
+                className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-3 text-sm"
+              >
+                <div className="text-slate-200">
+                  <strong>{row.product.sku}</strong> · {row.product.name} · {row.warehouse.name}
+                  {row.product.requiresSerial && row.serialDifference !== 0 && (
+                    <p className="text-amber-300">
+                      Diferencia de series disponibles: {row.serialDifference}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-400">Sistema: {Number(row.quantity)}</span>
+                  <input
+                    aria-label={'Conteo físico ' + row.product.sku}
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={counts[row.id] ?? String(Number(row.quantity))}
+                    onChange={(event) => setCounts({ ...counts, [row.id]: event.target.value })}
+                    className="w-28 rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
+                  />
+                  <button
+                    disabled={
+                      adjustStock.isPending ||
+                      !adjustmentReason.trim() ||
+                      counts[row.id] === '' ||
+                      Number.isNaN(Number(counts[row.id] ?? row.quantity)) ||
+                      row.product.requiresSerial
+                    }
+                    onClick={() => adjustStock.mutate(row)}
+                    className="rounded-lg bg-slate-700 px-3 py-2 text-white"
+                  >
+                    Ajustar
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-slate-500">
+            Los productos controlados por serie se concilian registrando cada serie; el ajuste por
+            cantidad queda desactivado para ellos.
+          </p>
+        </section>
       )}
 
       {mode === 'serials' && (

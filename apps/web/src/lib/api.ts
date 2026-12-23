@@ -1,11 +1,19 @@
 import type { AuthUser, UserProfile } from './types';
 
-const BASE_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:3000';
+const BASE_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/$/, '');
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(
+  path: string,
+  token?: string,
+  init: RequestInit = {},
+): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init.headers ?? {}),
+    },
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { message?: string[] } | null;
@@ -15,32 +23,36 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export function apiMe(token: string): Promise<AuthUser> {
-  return request<AuthUser>('/v1/auth/me', { headers: { Authorization: `Bearer ${token}` } });
+  return apiRequest<AuthUser>('/v1/auth/me', token, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
 }
 
 export function apiLinkAccount(idToken: string, invitationToken: string): Promise<AuthUser> {
-  return request<AuthUser>('/v1/auth/link', {
+  return apiRequest<AuthUser>('/v1/auth/link', undefined, {
     method: 'POST',
     body: JSON.stringify({ idToken, invitationToken }),
   });
 }
 
 export function apiTouchSession(token: string): Promise<{ ok: boolean }> {
-  return request<{ ok: boolean }>('/v1/auth/session', {
+  return apiRequest<{ ok: boolean }>('/v1/auth/session', token, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
   });
 }
 
 export function apiListUsers(token: string): Promise<UserProfile[]> {
-  return request<UserProfile[]>('/v1/users', { headers: { Authorization: `Bearer ${token}` } });
+  return apiRequest<UserProfile[]>('/v1/users', token, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
 }
 
 export function apiCreateUser(
   token: string,
   body: { email: string; name: string; role: string },
 ): Promise<{ user: UserProfile; invitationToken: string }> {
-  return request('/v1/users', {
+  return apiRequest('/v1/users', token, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
@@ -52,7 +64,7 @@ export function apiUpdateUser(
   id: string,
   body: { name?: string; role?: string; status?: string },
 ): Promise<UserProfile> {
-  return request(`/v1/users/${id}`, {
+  return apiRequest(`/v1/users/${id}`, token, {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
@@ -60,14 +72,14 @@ export function apiUpdateUser(
 }
 
 export function apiDeactivateUser(token: string, id: string): Promise<UserProfile> {
-  return request(`/v1/users/${id}/deactivate`, {
+  return apiRequest(`/v1/users/${id}/deactivate`, token, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
   });
 }
 
 export function apiActivateUser(token: string, id: string): Promise<UserProfile> {
-  return request(`/v1/users/${id}/activate`, {
+  return apiRequest(`/v1/users/${id}/activate`, token, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
   });
