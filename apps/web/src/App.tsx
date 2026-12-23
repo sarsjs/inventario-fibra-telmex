@@ -1,8 +1,73 @@
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
+import { LoginPage } from './auth/LoginPage';
+import { RequireAuth, RequireRole } from './auth/guards';
+import { useAuth } from './auth/AuthContext';
+import { AppLayout } from './layout/AppLayout';
+import { AdminDashboard } from './pages/admin/AdminDashboard';
+import { UsersPage } from './pages/admin/UsersPage';
+import { ForbiddenPage } from './pages/ForbiddenPage';
+import { InstallerDashboard } from './pages/installer/InstallerDashboard';
+import { WarehouseDashboard } from './pages/warehouse/WarehouseDashboard';
+import type { Role } from './lib/types';
+
+function RoleHomeRedirect() {
+  const { user } = useAuth();
+  const home: Record<Role, string> = {
+    administrator: '/admin',
+    warehouse_manager: '/warehouse',
+    installer: '/installer',
+  };
+  return <Navigate to={user ? home[user.role] : '/login'} replace />;
+}
+
+const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
+  {
+    path: '/',
+    element: (
+      <RequireAuth>
+        <AppLayout />
+      </RequireAuth>
+    ),
+    children: [
+      { index: true, element: <RoleHomeRedirect /> },
+      {
+        path: 'admin',
+        element: (
+          <RequireRole role="administrator">
+            <AdminDashboard />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'admin/users',
+        element: (
+          <RequireRole role="administrator">
+            <UsersPage />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'warehouse',
+        element: (
+          <RequireRole role="warehouse_manager">
+            <WarehouseDashboard />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'installer',
+        element: (
+          <RequireRole role="installer">
+            <InstallerDashboard />
+          </RequireRole>
+        ),
+      },
+    ],
+  },
+  { path: '/forbidden', element: <ForbiddenPage /> },
+]);
+
 export default function App() {
-  return (
-    <main className="flex min-h-screen flex-col items-center justify-center">
-      <h1 className="text-2xl font-bold">Sistema de Inventario de Fibra Telmex</h1>
-      <p className="mt-2 text-slate-400">Fase 0 — scaffolding del monorepo.</p>
-    </main>
-  );
+  return <RouterProvider router={router} />;
 }

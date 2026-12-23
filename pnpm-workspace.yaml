@@ -12,6 +12,8 @@ minimumReleaseAgeExclude:
   - '@vitejs/plugin-react@6.4.0'
 
 allowBuilds:
+  '@firebase/util': true
   '@prisma/engines': true
   esbuild: true
   prisma: true
+  protobufjs: true

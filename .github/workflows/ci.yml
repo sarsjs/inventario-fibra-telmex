@@ -28,6 +28,9 @@ jobs:
           HUSKY: '0'
         run: pnpm install --frozen-lockfile
 
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
       - name: Lint
         run: pnpm lint
 
