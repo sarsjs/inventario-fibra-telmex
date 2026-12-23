@@ -1,0 +1,47 @@
+{
+  "name": "inventario-fibra-telmex",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Sistema de inventario de materiales de fibra y telecomunicaciones (Telmex).",
+  "packageManager": "pnpm@12.15.0",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @inventory/api --filter @inventory/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p packages/shared/tsconfig.json",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "db:generate": "pnpm --filter @inventory/api exec prisma generate",
+    "db:validate": "pnpm --filter @inventory/api exec prisma validate",
+    "db:migrate": "pnpm --filter @inventory/api exec prisma migrate dev",
+    "db:seed": "pnpm --filter @inventory/api exec prisma db seed",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "eslint-config-prettier": "10.2.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.1",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.1",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2"
+  },
+  "lint-staged": {
+    "*.{js,ts,tsx,mjs}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,css,yml,yaml}": [
+      "prettier --write"
+    ]
+  }
+}

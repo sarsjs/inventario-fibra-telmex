@@ -1,0 +1,17 @@
+# Optional local PostgreSQL for development. Not required for Fase 0.
+# Production uses managed PostgreSQL (Supabase).
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: inventory-postgres-dev
+    environment:
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: inventory
+      POSTGRES_DB: inventory
+    ports:
+      - '5432:5432'
+    volumes:
+      - inventory_pgdata:/var/lib/postgresql/data
+
+volumes:
+  inventory_pgdata:

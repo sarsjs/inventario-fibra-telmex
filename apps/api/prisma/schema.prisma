@@ -1,0 +1,35 @@
+// Prisma 7 schema (Fase 0 — minimal, to validate the generate/validate pipeline).
+// The full inventory model (products, seriales, lotes, entregas, movimientos,
+// devoluciones, consumos, evidencias, auditoria) lands in Fase 2, together with
+// its integrity constraints: UNIQUE serial number, atomic transactions, and
+// the DB-backed integrity tests I1–I4.
+//
+// Note: Prisma 7 removed the `url` field from the datasource block. Connection
+// URLs for Migrate live in prisma.config.ts, and the runtime client is built
+// with a driver adapter (@prisma/adapter-pg).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  administrator
+  warehouse_manager
+  installer
+}
+
+model User {
+  id          String   @id @default(uuid())
+  firebaseUid String   @unique
+  email       String   @unique
+  name        String
+  role        Role     @default(installer)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
