@@ -1,16 +1,30 @@
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 import { LoginPage } from './auth/LoginPage';
 import { RequireAuth, RequireRole } from './auth/guards';
 import { useAuth } from './auth/AuthContext';
 import { AppLayout } from './layout/AppLayout';
-import { AdminDashboard } from './pages/admin/AdminDashboard';
-import { CatalogPage } from './pages/admin/CatalogPage';
-import { UsersPage } from './pages/admin/UsersPage';
 import { ForbiddenPage } from './pages/ForbiddenPage';
-import { InstallerDashboard } from './pages/installer/InstallerDashboard';
-import { WarehouseDashboard } from './pages/warehouse/WarehouseDashboard';
-import { InventoryPage } from './pages/warehouse/InventoryPage';
 import type { Role } from './lib/types';
+
+const AdminDashboard = lazy(() =>
+  import('./pages/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard })),
+);
+const CatalogPage = lazy(() =>
+  import('./pages/admin/CatalogPage').then((m) => ({ default: m.CatalogPage })),
+);
+const UsersPage = lazy(() =>
+  import('./pages/admin/UsersPage').then((m) => ({ default: m.UsersPage })),
+);
+const InstallerDashboard = lazy(() =>
+  import('./pages/installer/InstallerDashboard').then((m) => ({ default: m.InstallerDashboard })),
+);
+const WarehouseDashboard = lazy(() =>
+  import('./pages/warehouse/WarehouseDashboard').then((m) => ({ default: m.WarehouseDashboard })),
+);
+const InventoryPage = lazy(() =>
+  import('./pages/warehouse/InventoryPage').then((m) => ({ default: m.InventoryPage })),
+);
 
 function RoleHomeRedirect() {
   const { user } = useAuth();
@@ -103,5 +117,9 @@ const router = createBrowserRouter([
 ]);
 
 export default function App() {
-  return <RouterProvider router={router} />;
+  return (
+    <Suspense fallback={<main role="status">Cargando…</main>}>
+      <RouterProvider router={router} />
+    </Suspense>
+  );
 }
