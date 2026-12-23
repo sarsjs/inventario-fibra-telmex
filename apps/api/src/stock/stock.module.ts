@@ -4,11 +4,12 @@ import { AssignmentsController, ReturnsController } from './assignments.controll
 import { AssignmentsService } from './assignments.service';
 import { StockController } from './stock.controller';
 import { StockService } from './stock.service';
+import { EvidenceStorageService } from './evidence-storage.service';
 
 @Module({
   imports: [AuditModule],
   controllers: [StockController, AssignmentsController, ReturnsController],
-  providers: [StockService, AssignmentsService],
+  providers: [StockService, AssignmentsService, EvidenceStorageService],
   exports: [StockService],
 })
 export class StockModule {}

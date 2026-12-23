@@ -4,6 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../common/types/auth-user';
 import type { PrismaService } from '../prisma/prisma.service';
 import { AssignmentsService } from './assignments.service';
+import type { EvidenceStorageService } from './evidence-storage.service';
 
 function setup() {
   const prisma = {
@@ -15,7 +16,8 @@ function setup() {
     $transaction: vi.fn(),
   } as unknown as PrismaService;
   const audit = { record: vi.fn() } as unknown as AuditService;
-  return { service: new AssignmentsService(prisma, audit), prisma };
+  const evidence = {} as EvidenceStorageService;
+  return { service: new AssignmentsService(prisma, audit, evidence), prisma };
 }
 
 describe('AssignmentsService', () => {
@@ -43,7 +45,11 @@ describe('AssignmentsService', () => {
         role: 'installer',
       } as AuthUser;
       await expect(
-        service.consume('line-1', { quantity, workOrder: 'OT-1' }, actor),
+        service.consume(
+          'line-1',
+          { quantity, workOrder: 'OT-1', evidenceBase64: 'x', evidenceMimeType: 'image/jpeg' },
+          actor,
+        ),
       ).rejects.toThrow(BadRequestException);
       expect(prisma.$transaction).not.toHaveBeenCalled();
     },
@@ -56,9 +62,13 @@ describe('AssignmentsService', () => {
       email: 'installer@example.com',
       role: 'installer',
     } as AuthUser;
-    expect(() => service.consume('line-1', { quantity: 1, workOrder: ' ' }, actor)).toThrow(
-      BadRequestException,
-    );
+    expect(() =>
+      service.consume(
+        'line-1',
+        { quantity: 1, workOrder: ' ', evidenceBase64: 'x', evidenceMimeType: 'image/jpeg' },
+        actor,
+      ),
+    ).toThrow(BadRequestException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
@@ -70,7 +80,17 @@ describe('AssignmentsService', () => {
       role: 'installer',
     } as AuthUser;
     await expect(
-      service.consume('line-1', { quantity: 1, workOrder: 'OT-1', latitude: 100 }, actor),
+      service.consume(
+        'line-1',
+        {
+          quantity: 1,
+          workOrder: 'OT-1',
+          latitude: 100,
+          evidenceBase64: 'x',
+          evidenceMimeType: 'image/jpeg',
+        },
+        actor,
+      ),
     ).rejects.toThrow(BadRequestException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });

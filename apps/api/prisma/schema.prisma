@@ -222,6 +222,7 @@ model MaterialAssignment {
   managerConfirmedAt DateTime? @map("manager_confirmed_at")
   managerConfirmedById String? @map("manager_confirmed_by_id")
   managerConfirmedBy User? @relation("AssignmentConfirmedBy", fields: [managerConfirmedById], references: [id])
+  evidencePath String? @map("evidence_path")
   notes       String?
   idempotencyKey String?       @unique @map("idempotency_key")
   createdAt   DateTime         @default(now()) @map("created_at")
@@ -257,6 +258,7 @@ model MaterialConsumption {
   recordedById String        @map("recorded_by_id")
   recordedBy   User          @relation(fields: [recordedById], references: [id])
   idempotencyKey String?     @unique @map("idempotency_key")
+  evidencePath String?       @map("evidence_path")
   workOrder    String?       @map("work_order")
   latitude     Decimal?
   longitude    Decimal?
@@ -280,6 +282,7 @@ model MaterialReturn {
   reviewedBy   User?          @relation("ReturnReviewer", fields: [reviewedById], references: [id])
   reviewedAt   DateTime?      @map("reviewed_at")
   resolutionNotes String?     @map("resolution_notes")
+  evidencePath String?        @map("evidence_path")
   latitude     Decimal?
   longitude    Decimal?
   notes        String?

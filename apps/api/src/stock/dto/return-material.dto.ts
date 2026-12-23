@@ -1,7 +1,8 @@
 import { Type } from 'class-transformer';
 import { IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { EvidenceImageDto } from './evidence-image.dto';
 
-export class ReturnMaterialDto {
+export class ReturnMaterialDto extends EvidenceImageDto {
   @Type(() => Number)
   @IsNumber({ allowInfinity: false, allowNaN: false })
   @Min(0.000001)

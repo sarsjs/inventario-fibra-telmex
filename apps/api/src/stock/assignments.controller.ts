@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Headers, Param, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, Param, Post } from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import type { AuthUser } from '../common/types/auth-user';
 import { AssignmentsService } from './assignments.service';
 import { AssignmentIssueDto } from './dto/assignment-issue.dto';
+import { AcknowledgeAssignmentDto } from './dto/acknowledge-assignment.dto';
 import { ConsumeMaterialDto } from './dto/consume-material.dto';
 import { ReturnMaterialDto } from './dto/return-material.dto';
 import { ApproveReturnDto, RejectReturnDto } from './dto/review-return.dto';
@@ -36,8 +37,24 @@ export class AssignmentsController {
 
   @Post(':id/acknowledge')
   @Roles('installer')
-  acknowledge(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
-    return this.assignments.acknowledge(id, actor);
+  acknowledge(
+    @Param('id') id: string,
+    @Body() body: AcknowledgeAssignmentDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.assignments.acknowledge(id, actor, body);
+  }
+
+  @Get('evidence/:kind/:id')
+  @Roles('administrator', 'warehouse_manager', 'installer')
+  evidenceUrl(
+    @Param('kind') kind: 'assignment' | 'consumption' | 'return',
+    @Param('id') id: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    if (!['assignment', 'consumption', 'return'].includes(kind))
+      throw new BadRequestException('Invalid evidence type');
+    return this.assignments.evidenceUrl(kind, id, actor);
   }
 
   @Post(':id/confirm')

@@ -10,17 +10,67 @@ type Serial = { id: string; serial: string; status: string };
 type Assignment = {
   id: string;
   status: string;
+  evidencePath?: string | null;
   installer: Installer;
   warehouse: Warehouse;
-  lines: { id: string; quantity: string; product: Product; serialNumber?: Serial | null }[];
+  lines: {
+    id: string;
+    quantity: string;
+    product: Product;
+    serialNumber?: Serial | null;
+    consumptions: { id: string; evidencePath?: string | null }[];
+  }[];
 };
 type ReturnRequest = {
   id: string;
+  evidencePath?: string | null;
   quantity: string;
   status: string;
   notes?: string | null;
   line: { product: Product; assignment: { installer: Installer; warehouse: Warehouse } };
 };
+
+function EvidenceLink({
+  kind,
+  id,
+  token,
+}: {
+  kind: 'assignment' | 'consumption' | 'return';
+  id: string;
+  token: string;
+}) {
+  const [error, setError] = useState('');
+  return (
+    <span className="inline-flex flex-col">
+      <button
+        onClick={async () => {
+          setError('');
+          const popup = window.open('', '_blank');
+          if (popup) popup.opener = null;
+          try {
+            const result = await apiRequest<{ url: string }>(
+              '/v1/assignments/evidence/' + kind + '/' + id,
+              token,
+            );
+            if (popup) popup.location.href = result.url;
+            else window.location.href = result.url;
+          } catch (reason) {
+            popup?.close();
+            setError(reason instanceof Error ? reason.message : 'No se pudo abrir la evidencia.');
+          }
+        }}
+        className="text-xs text-sky-300 underline"
+      >
+        Ver foto
+      </button>
+      {error && (
+        <span role="alert" className="text-xs text-rose-300">
+          {error}
+        </span>
+      )}
+    </span>
+  );
+}
 
 export function WarehouseDashboard() {
   const { token } = useAuth();
@@ -238,6 +288,9 @@ export function WarehouseDashboard() {
                       : 'Cerrada'}
               </span>
             </div>
+            {item.evidencePath && token && (
+              <EvidenceLink kind="assignment" id={item.id} token={token} />
+            )}
             {item.status === 'pending_confirmation' && (
               <button
                 disabled={confirm.isPending}
@@ -252,6 +305,13 @@ export function WarehouseDashboard() {
                 <li key={line.id}>
                   {line.product.sku} · {line.product.name} · {line.quantity}
                   {line.serialNumber ? ' · Serie ' + line.serialNumber.serial : ''}
+                  {line.consumptions
+                    .filter((entry) => entry.evidencePath)
+                    .map((entry) => (
+                      <span key={entry.id} className="ml-2">
+                        <EvidenceLink kind="consumption" id={entry.id} token={token!} />
+                      </span>
+                    ))}
                 </li>
               ))}
             </ul>
@@ -288,7 +348,10 @@ export function WarehouseDashboard() {
                 {item.line.assignment.installer.name} · {item.line.assignment.warehouse.name} ·{' '}
                 {item.quantity} de {item.line.product.name}
               </span>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-3">
+                {item.evidencePath && token && (
+                  <EvidenceLink kind="return" id={item.id} token={token} />
+                )}
                 <button
                   disabled={review.isPending}
                   onClick={() => review.mutate({ id: item.id, decision: 'approve' })}

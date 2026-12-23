@@ -8,6 +8,7 @@ import { Prisma } from '../generated/prisma/client';
 import type { AuthUser } from '../common/types/auth-user';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { EvidenceStorageService } from './evidence-storage.service';
 
 type IssueLine = { productId: string; quantity: number; serialNumberId?: string };
 
@@ -16,6 +17,7 @@ export class AssignmentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly evidence: EvidenceStorageService,
   ) {}
 
   listInstallers() {
@@ -181,32 +183,53 @@ export class AssignmentsService {
     return assignment;
   }
 
-  async acknowledge(id: string, actor: AuthUser) {
-    const assignment = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe('SELECT id FROM material_assignments WHERE id = $1 FOR UPDATE', id);
-      const current = await tx.materialAssignment.findUnique({
-        where: { id },
-        include: { installer: true, warehouse: true, lines: true },
+  async acknowledge(
+    id: string,
+    actor: AuthUser,
+    evidenceImage: { evidenceBase64: string; evidenceMimeType: string },
+  ) {
+    let uploadedPath: string | undefined;
+    let assignment;
+    try {
+      assignment = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRawUnsafe(
+          'SELECT id FROM material_assignments WHERE id = $1 FOR UPDATE',
+          id,
+        );
+        const current = await tx.materialAssignment.findUnique({
+          where: { id },
+          include: { installer: true, warehouse: true, lines: true },
+        });
+        if (!current || current.installerId !== actor.id || actor.role !== 'installer')
+          throw new NotFoundException('Assignment not found');
+        if (
+          current.status === 'pending_confirmation' &&
+          current.installerAcknowledgedById === actor.id
+        )
+          return current;
+        if (current.status !== 'in_transit')
+          throw new ConflictException('Assignment cannot be acknowledged in its current state');
+        const image = this.evidence.decodeImage(
+          evidenceImage.evidenceBase64,
+          evidenceImage.evidenceMimeType,
+        );
+        uploadedPath = this.evidence.path('assignments', id, image.ext);
+        await this.evidence.upload(uploadedPath, image.bytes, image.mimeType);
+        return tx.materialAssignment.update({
+          where: { id },
+          data: {
+            status: 'pending_confirmation',
+            installerAcknowledgedAt: new Date(),
+            installerAcknowledgedById: actor.id,
+            evidencePath: uploadedPath,
+          },
+          include: { installer: true, warehouse: true, lines: true },
+        });
       });
-      if (!current || current.installerId !== actor.id || actor.role !== 'installer')
-        throw new NotFoundException('Assignment not found');
-      if (
-        current.status === 'pending_confirmation' &&
-        current.installerAcknowledgedById === actor.id
-      )
-        return current;
-      if (current.status !== 'in_transit')
-        throw new ConflictException('Assignment cannot be acknowledged in its current state');
-      return tx.materialAssignment.update({
-        where: { id },
-        data: {
-          status: 'pending_confirmation',
-          installerAcknowledgedAt: new Date(),
-          installerAcknowledgedById: actor.id,
-        },
-        include: { installer: true, warehouse: true, lines: true },
-      });
-    });
+    } catch (error) {
+      if (uploadedPath) await this.evidence.remove(uploadedPath).catch(() => undefined);
+      throw error;
+    }
     await this.audit.record({
       actorId: actor.id,
       actorEmail: actor.email,
@@ -375,12 +398,49 @@ export class AssignmentsService {
     return result;
   }
 
+  async evidenceUrl(kind: 'assignment' | 'consumption' | 'return', id: string, actor: AuthUser) {
+    let ownerId: string | undefined;
+    let path: string | null | undefined;
+    if (kind === 'assignment') {
+      const row = await this.prisma.materialAssignment.findUnique({
+        where: { id },
+        select: { installerId: true, evidencePath: true },
+      });
+      ownerId = row?.installerId;
+      path = row?.evidencePath;
+    } else if (kind === 'consumption') {
+      const row = await this.prisma.materialConsumption.findUnique({
+        where: { id },
+        include: { line: { include: { assignment: { select: { installerId: true } } } } },
+      });
+      ownerId = row?.line.assignment.installerId;
+      path = row?.evidencePath;
+    } else {
+      const row = await this.prisma.materialReturn.findUnique({
+        where: { id },
+        include: { line: { include: { assignment: { select: { installerId: true } } } } },
+      });
+      ownerId = row?.line.assignment.installerId;
+      path = row?.evidencePath;
+    }
+    if (!path || !ownerId || (actor.role === 'installer' && ownerId !== actor.id))
+      throw new NotFoundException('Evidence not found');
+    return { url: await this.evidence.signedUrl(path) };
+  }
+
   private async changeLine(
     id: string,
     quantityValue: number,
     actor: AuthUser,
     kind: 'consume' | 'return',
-    details: { notes?: string; workOrder?: string; latitude?: number; longitude?: number },
+    details: {
+      notes?: string;
+      workOrder?: string;
+      latitude?: number;
+      longitude?: number;
+      evidenceBase64: string;
+      evidenceMimeType: string;
+    },
     idempotencyKey?: string,
   ) {
     if (idempotencyKey && idempotencyKey.length > 200)
@@ -417,83 +477,106 @@ export class AssignmentsService {
     }
     if (!Number.isFinite(quantityValue) || quantityValue <= 0)
       throw new BadRequestException('Quantity must be positive and finite');
-    const result = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe('SELECT id FROM assignment_lines WHERE id = $1 FOR UPDATE', id);
-      const line = await tx.assignmentLine.findUnique({
-        where: { id },
-        include: { assignment: true, product: true, serialNumber: true },
-      });
-      if (!line) throw new NotFoundException('Assignment line not found');
-      if (line.assignment.status !== 'open')
-        throw new ConflictException('Assignment is already closed');
-      if (actor.role === 'installer' && line.assignment.installerId !== actor.id)
-        throw new NotFoundException('Assignment line not found');
-      const quantity = new Prisma.Decimal(quantityValue);
-      if (line.serialNumberId && quantityValue !== 1)
-        throw new BadRequestException('Serialized products must be recorded one unit at a time');
-      const pendingReturn = await tx.materialReturn.aggregate({
-        where: { lineId: id, status: 'pending' },
-        _sum: { quantity: true },
-      });
-      const remaining = line.quantity
-        .minus(line.consumed)
-        .minus(line.returned)
-        .minus(pendingReturn._sum.quantity ?? new Prisma.Decimal(0));
-      if (remaining.lessThan(quantity))
-        throw new ConflictException('Quantity exceeds the unconsumed and unreturned balance');
-      if (kind === 'consume') {
-        if (line.serialNumberId)
-          await tx.serialNumber.update({
-            where: { id: line.serialNumberId },
-            data: { status: 'consumed' },
+    const image = this.evidence.decodeImage(details.evidenceBase64, details.evidenceMimeType);
+    const result = await (async () => {
+      let uploadedPath: string | undefined;
+      try {
+        return await this.prisma.$transaction(async (tx) => {
+          await tx.$queryRawUnsafe('SELECT id FROM assignment_lines WHERE id = $1 FOR UPDATE', id);
+          const line = await tx.assignmentLine.findUnique({
+            where: { id },
+            include: { assignment: true, product: true, serialNumber: true },
           });
-        await tx.materialConsumption.create({
-          data: {
-            lineId: id,
-            quantity,
-            recordedById: actor.id,
-            idempotencyKey,
-            workOrder: details.workOrder!.trim(),
-            latitude: details.latitude,
-            longitude: details.longitude,
-            notes: details.notes?.trim() || undefined,
-          },
-        });
-        await tx.assignmentLine.update({
-          where: { id },
-          data: { consumed: { increment: quantity } },
-        });
-      } else {
-        await tx.materialReturn.create({
-          data: {
-            lineId: id,
-            quantity,
-            returnedById: actor.id,
-            idempotencyKey,
-            latitude: details.latitude,
-            longitude: details.longitude,
-            notes: details.notes?.trim() || undefined,
-          },
-        });
-      }
-      const updated = await tx.assignmentLine.findUniqueOrThrow({
-        where: { id },
-        include: { assignment: true, product: true, serialNumber: true },
-      });
-      if (kind === 'consume' && updated.consumed.plus(updated.returned).equals(updated.quantity)) {
-        const lines = await tx.assignmentLine.findMany({
-          where: { assignmentId: updated.assignmentId },
-          select: { quantity: true, consumed: true, returned: true },
-        });
-        if (lines.every((item) => item.consumed.plus(item.returned).equals(item.quantity))) {
-          await tx.materialAssignment.update({
-            where: { id: updated.assignmentId },
-            data: { status: 'closed' },
+          if (!line) throw new NotFoundException('Assignment line not found');
+          if (line.assignment.status !== 'open')
+            throw new ConflictException('Assignment is already closed');
+          if (actor.role === 'installer' && line.assignment.installerId !== actor.id)
+            throw new NotFoundException('Assignment line not found');
+          const quantity = new Prisma.Decimal(quantityValue);
+          if (line.serialNumberId && quantityValue !== 1)
+            throw new BadRequestException(
+              'Serialized products must be recorded one unit at a time',
+            );
+          const pendingReturn = await tx.materialReturn.aggregate({
+            where: { lineId: id, status: 'pending' },
+            _sum: { quantity: true },
           });
-        }
+          const remaining = line.quantity
+            .minus(line.consumed)
+            .minus(line.returned)
+            .minus(pendingReturn._sum.quantity ?? new Prisma.Decimal(0));
+          if (remaining.lessThan(quantity))
+            throw new ConflictException('Quantity exceeds the unconsumed and unreturned balance');
+          const evidencePath = this.evidence.path(
+            kind === 'consume' ? 'consumptions' : 'returns',
+            id,
+            image.ext,
+          );
+          uploadedPath = evidencePath;
+          await this.evidence.upload(evidencePath, image.bytes, image.mimeType);
+          if (kind === 'consume') {
+            if (line.serialNumberId)
+              await tx.serialNumber.update({
+                where: { id: line.serialNumberId },
+                data: { status: 'consumed' },
+              });
+            await tx.materialConsumption.create({
+              data: {
+                lineId: id,
+                quantity,
+                recordedById: actor.id,
+                idempotencyKey,
+                evidencePath,
+                workOrder: details.workOrder!.trim(),
+                latitude: details.latitude,
+                longitude: details.longitude,
+                notes: details.notes?.trim() || undefined,
+              },
+            });
+            await tx.assignmentLine.update({
+              where: { id },
+              data: { consumed: { increment: quantity } },
+            });
+          } else {
+            await tx.materialReturn.create({
+              data: {
+                lineId: id,
+                quantity,
+                returnedById: actor.id,
+                idempotencyKey,
+                evidencePath,
+                latitude: details.latitude,
+                longitude: details.longitude,
+                notes: details.notes?.trim() || undefined,
+              },
+            });
+          }
+          const updated = await tx.assignmentLine.findUniqueOrThrow({
+            where: { id },
+            include: { assignment: true, product: true, serialNumber: true },
+          });
+          if (
+            kind === 'consume' &&
+            updated.consumed.plus(updated.returned).equals(updated.quantity)
+          ) {
+            const lines = await tx.assignmentLine.findMany({
+              where: { assignmentId: updated.assignmentId },
+              select: { quantity: true, consumed: true, returned: true },
+            });
+            if (lines.every((item) => item.consumed.plus(item.returned).equals(item.quantity))) {
+              await tx.materialAssignment.update({
+                where: { id: updated.assignmentId },
+                data: { status: 'closed' },
+              });
+            }
+          }
+          return updated;
+        });
+      } catch (error) {
+        if (uploadedPath) await this.evidence.remove(uploadedPath).catch(() => undefined);
+        throw error;
       }
-      return updated;
-    });
+    })();
     await this.audit.record({
       actorId: actor.id,
       actorEmail: actor.email,
@@ -513,6 +596,8 @@ export class AssignmentsService {
       notes?: string;
       latitude?: number;
       longitude?: number;
+      evidenceBase64: string;
+      evidenceMimeType: string;
     },
     actor: AuthUser,
     key?: string,
@@ -522,7 +607,14 @@ export class AssignmentsService {
   }
   returnMaterial(
     id: string,
-    details: { quantity: number; notes?: string; latitude?: number; longitude?: number },
+    details: {
+      quantity: number;
+      notes?: string;
+      latitude?: number;
+      longitude?: number;
+      evidenceBase64: string;
+      evidenceMimeType: string;
+    },
     actor: AuthUser,
     key?: string,
   ) {
