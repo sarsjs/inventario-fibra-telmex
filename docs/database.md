@@ -1,52 +1,21 @@
-# Modelo de base de datos (diseño objetivo, Fase 2)
+# Esquema de base de datos
 
-Modelo completo que se incorpora en Fase 2 (en Fase 0 solo existe `User` +
-`Role` para validar el pipeline de Prisma).
+El esquema Prisma actual define usuarios e invitaciones, auditoría, catálogo, almacenes, existencias, series, movimientos, entregas a instaladores, consumos y devoluciones. La definición completa está en `apps/api/prisma/schema.prisma`.
 
-- **users** — id, firebaseUid (unique), email (unique), nombre, telefono, rol,
-  almacenId, activo.
-- **almacenes** — id, nombre, direccion, lat, lon, activo.
-- **categorias** — id, nombre, unidad, requiereSerie (bool).
-- **productos** — id, sku (unique), nombre, categoriaId, requiereSerie, activo.
-- **seriales** — id, productoId, numeroSerie (UNIQUE global), estado
-  (estado máquina: en_almacen → asignado → en_uso / devuelto / perdido /
-  dañado / consumido), almacenId, hashSerie.
-- **existencias** — productoId + almacenId (PK compuesta), cantidad,
-  cantidadReservada.
-- **lotes** — id, productoId, numeroLote, cantidad, almacenId.
-- **movimientos** — append-only; tipo (entrada/salida/entrega/devolucion/
-  consumo/ajuste/transferencia/perdida), producto/serial/lote, cantidad,
-  orígen/destino, usuarioId, gps, idempotencyKey.
-- **entregas** + **detalle_entrega** — estado máquina con doble acuse
-  (encargado + instalador), evidencia con hash, GPS.
-- **devoluciones** + **detalle_devolucion** — total/parcial, validación de
-  estado (bueno/dañado/incompleto), aprobación.
-- **consumos** — instalador, orden de trabajo, GPS, foto.
-- **evidencias** — tipo + referencia + url + hashSha256 + gps + deviceId.
-- **auditoria** — append-only, antes/despues (jsonb), usuario, ip, deviceId.
+## Integridad implementada
 
-## Restricciones de integridad (resumen de I1–I4)
+- `serial_numbers.serial` es único globalmente.
+- Las asignaciones, consumos, devoluciones y movimientos aceptan claves de idempotencia únicas.
+- La emisión de material actualiza existencia, crea la asignación y registra el movimiento dentro de una transacción.
+- Consumos y devoluciones se registran contra una línea asignada; la devolución aprobada restaura la existencia.
+- Una línea y su asignación se cierran cuando todas las unidades quedaron consumidas o devueltas.
+- Las migraciones mantienen el historial; las operaciones se corrigen mediante nuevos movimientos, no borrando el historial.
+- Las rutas de migración están en `apps/api/prisma/migrations/`.
 
-- I1: `seriales.numeroSerie` UNIQUE global.
-- I2: una serie en estado asignado/en_transito no puede entrar en dos entregas
-  activas (máquina de estados + transacción).
-- I3: crear/cerrar entrega y devolución en transacción atómica (`$transaction`).
-- I4: correcciones por movimiento compensatorio; nunca UPDATE de movimientos.
+## Aplicar migraciones
 
-## Implemented material assignment records
+En una base existente, inspecciona el esquema y los datos antes de desplegar migraciones. Haz respaldo y confirma el estado de `_prisma_migrations`; no marques una migración como aplicada sin validar que sus cambios ya existen. `prisma migrate deploy` aplica migraciones pendientes y no debe usarse contra una base de estado desconocido.
 
-The current Prisma schema includes `MaterialAssignment`, `AssignmentLine`,
-`MaterialConsumption`, and `MaterialReturn`. Issuing material decreases the
-warehouse balance in the same transaction as assignment creation and movement
-recording. Consumption and returns are recorded against a line; returns restore
-the warehouse balance. A line and its assignment close when all issued units
-are either consumed or returned. Idempotency keys are unique for assignment,
-consumption, return, and stock movement writes.
+## Datos iniciales
 
-The repository had no migration history before these changes. The migration
-folder contains an initial schema baseline and three additive migrations.
-Fresh databases apply all four. For an existing database already created from
-the pre-inventory Prisma schema, inspect the schema and data first, mark only
-the baseline as applied, then run prisma migrate deploy. Do not run this
-against an unknown database state; keep a backup. No data rows are deleted by
-these migrations.
+El script `apps/api/scripts/bootstrap-admin.ts` crea el primer administrador de manera controlada. No hay una semilla genérica de catálogo; los productos, categorías y almacenes se administran mediante la aplicación.

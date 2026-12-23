@@ -1,11 +1,6 @@
 /**
- * Database seed — executed with `pnpm db:seed`.
- *
- * Fase 0: the schema is minimal (User + Role) and there is intentionally no
- * DATABASE_URL yet, so this script is a placeholder. Fase 2 implements the
- * real seed (initial administrator + base catalog categories) once the
- * inventory model and a database are available.
+ * There is no generic catalog seed because category and warehouse defaults
+ * depend on the operator. The first administrator is created separately with
+ * `pnpm --filter @inventory/api bootstrap`.
  */
-export {};
-
-console.log('Seed pending — implemented in Fase 2.');
+console.log('No generic data seed is configured; manage catalog data in the application.');

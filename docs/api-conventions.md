@@ -1,12 +1,10 @@
 # Convenciones de API
 
-- REST, JSON, con `@nestjs/swagger` para documentación (se activa en Fase 1).
-- Prefijo global de versión `/v1`.
-- Autenticación: header `Authorization: Bearer <id_token>` (Firebase).
-- Errores: envelope consistente `{ statusCode, message, error, path }`.
-- Validación con `class-validator` + `ValidationPipe` global
-  (`whitelist`, `transform`, `forbidNonWhitelisted`).
-- Idempotencia: header `Idempotency-Key` para POST/PUT que crean movimientos.
-- Roles: decorador `@Roles(...)` + guard global; permisos verificados en
-  servidor (ver `docs/security.md`).
-- Convenciones: snake_case en BD (columnas), camelCase en JSON/API.
+- REST con JSON y prefijo de versión `/v1`.
+- Autenticación: `Authorization: Bearer <id_token>` de Firebase.
+- Errores con formato `{ statusCode, message, error, path }`.
+- Validación con `class-validator` y `ValidationPipe` global (`whitelist`, `transform`, `forbidNonWhitelisted`).
+- Las escrituras que pueden repetirse usan claves de idempotencia recibidas por sus DTOs; revisa el DTO y endpoint antes de asumir un encabezado HTTP.
+- Roles mediante `@Roles(...)` y guardas globales; los permisos se verifican en servidor.
+- Columnas snake_case en PostgreSQL y propiedades camelCase en Prisma/JSON.
+- CORS se limita a los orígenes enumerados en `CORS_ORIGINS`.
