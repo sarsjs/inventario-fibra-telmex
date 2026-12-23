@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Navigate } from 'react-router';
 import { useAuth } from './AuthContext';
 
 export function LoginPage() {
@@ -9,6 +10,7 @@ export function LoginPage() {
     needsInvitation,
     error,
     configured,
+    user,
   } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -23,6 +25,8 @@ export function LoginPage() {
       setBusy(false);
     }
   };
+
+  if (user) return <Navigate to="/" replace />;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-950 p-4">
