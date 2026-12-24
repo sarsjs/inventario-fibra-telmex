@@ -27,7 +27,8 @@ function makeAuth() {
 function makePrisma() {
   const tx = {
     user: { findUnique: vi.fn(), update: vi.fn() },
-    invitation: { update: vi.fn() },
+    invitation: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    $queryRaw: vi.fn(),
   };
   const prisma = {
     user: { findUnique: vi.fn() },
@@ -82,6 +83,7 @@ describe('AuthService.linkAccount', () => {
       id: 'u1',
       email: 'tecnico@tel.com',
       firebaseUid: null,
+      status: 'invited',
     } as never);
     vi.mocked(tx.user.update).mockResolvedValue({
       id: 'u1',
@@ -93,6 +95,36 @@ describe('AuthService.linkAccount', () => {
     const result = await service().linkAccount('idtoken', inv.token);
     expect(result.id).toBe('u1');
     expect(result.role).toBe('installer');
+  });
+
+  it('automatically links a verified invited Google account by matching email', async () => {
+    vi.mocked(auth.verifyIdToken).mockResolvedValue(VALID_ID_TOKEN);
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(null); // uid not linked
+    vi.mocked(tx.user.findUnique).mockResolvedValue({
+      id: 'u1',
+      email: 'tecnico@tel.com',
+      firebaseUid: null,
+      status: 'invited',
+    } as never);
+    vi.mocked(tx.invitation.findFirst).mockResolvedValue({
+      id: 'inv1',
+      email: 'tecnico@tel.com',
+      usedAt: null,
+      expiresAt: new Date(Date.now() + 3600_000),
+    } as never);
+    vi.mocked(tx.user.update).mockResolvedValue({
+      id: 'u1',
+      email: 'tecnico@tel.com',
+      name: 'Técnico',
+      role: 'installer',
+    } as never);
+
+    const result = await service().linkAccount('idtoken');
+    expect(result.id).toBe('u1');
+    expect(tx.invitation.updateMany).toHaveBeenCalledWith({
+      where: { email: 'tecnico@tel.com', usedAt: null },
+      data: { usedAt: expect.any(Date) },
+    });
   });
 
   it('rejects an unverified email', async () => {

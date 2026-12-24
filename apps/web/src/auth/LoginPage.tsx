@@ -3,18 +3,10 @@ import { Navigate } from 'react-router';
 import { useAuth } from './AuthContext';
 
 export function LoginPage() {
-  const {
-    signInWithGoogle,
-    signInWithEmail,
-    linkWithInvitation,
-    needsInvitation,
-    error,
-    configured,
-    user,
-  } = useAuth();
+  const { signInWithGoogle, signInWithEmail, signOut, needsInvitation, error, configured, user } =
+    useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [invitation, setInvitation] = useState('');
   const [busy, setBusy] = useState(false);
 
   const run = async (fn: () => Promise<void>) => {
@@ -47,31 +39,20 @@ export function LoginPage() {
         )}
 
         {needsInvitation ? (
-          <form
-            className="space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(() => linkWithInvitation(invitation));
-            }}
-          >
-            <label className="block text-sm text-slate-300">
-              Token de invitación
-              <input
-                value={invitation}
-                onChange={(e) => setInvitation(e.target.value)}
-                placeholder="Introduce el token enviado por tu administrador"
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
-                required
-              />
-            </label>
+          <div className="space-y-3">
+            <p className="rounded-lg border border-amber-700 bg-amber-950/40 p-3 text-sm text-amber-200">
+              Usa la cuenta de Google con el mismo correo que registró el administrador. Si elegiste
+              otra cuenta, cierra sesión y vuelve a intentarlo.
+            </p>
             <button
-              type="submit"
+              type="button"
               disabled={busy}
+              onClick={() => void run(signOut)}
               className="w-full rounded-lg bg-sky-600 py-2.5 font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
             >
-              {busy ? 'Vinculando…' : 'Vincular cuenta'}
+              Cambiar cuenta de Google
             </button>
-          </form>
+          </div>
         ) : (
           <>
             <button

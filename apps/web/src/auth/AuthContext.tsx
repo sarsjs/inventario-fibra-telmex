@@ -49,15 +49,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Explicit session signal (lastLoginAt) — fired once per sign-in, not per request.
       void apiTouchSession(idToken);
     } catch (e) {
-      const msg = (e as Error).message;
-      if (msg.includes('registered') || msg.includes('invitation') || msg.includes('pending')) {
+      const message = (e as Error).message;
+      if (
+        !message.includes('registered') &&
+        !message.includes('invitation') &&
+        !message.includes('pending')
+      ) {
+        setError(message);
+        setUser(null);
+        setToken(null);
+        return;
+      }
+
+      try {
+        // A verified Google account matching an active pending invite can link
+        // automatically; the installer no longer needs to enter a shared code.
+        await apiLinkAccount(idToken);
+        const linkedUser = await apiMe(idToken);
+        setUser(linkedUser);
+        setToken(idToken);
+        setNeedsInvitation(false);
+        setError(null);
+        void apiTouchSession(idToken);
+      } catch (linkError) {
         setNeedsInvitation(true);
         setUser(null);
         setToken(idToken);
-      } else {
-        setError(msg);
-        setUser(null);
-        setToken(null);
+        const linkMessage = (linkError as Error).message;
+        setError(
+          linkMessage.toLowerCase().includes('invitation')
+            ? 'No hay una invitación activa para este correo. Confirma que elegiste el correo registrado por el administrador.'
+            : linkMessage,
+        );
       }
     }
   }, []);

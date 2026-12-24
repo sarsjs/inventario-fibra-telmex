@@ -21,10 +21,10 @@ export function UsersPage() {
   const { token } = useAuth();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState('');
-  const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('installer');
   const [lastInvitation, setLastInvitation] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const users = useQuery({
     queryKey: ['users'],
@@ -34,10 +34,11 @@ export function UsersPage() {
 
   const create = useMutation({
     mutationFn: (body: { email: string; name: string; role: Role }) => apiCreateUser(token!, body),
-    onSuccess: (data) => {
-      setLastInvitation(data.invitationToken);
+    onSuccess: () => {
+      setLastInvitation(null);
+      setError(null);
+      setNotice('Usuario agregado. Podrá entrar con Google usando este mismo correo.');
       setEmail('');
-      setName('');
       void queryClient.invalidateQueries({ queryKey: ['users'] });
     },
     onError: (e) => setError((e as Error).message),
@@ -67,7 +68,7 @@ export function UsersPage() {
       {lastInvitation && (
         <div className="rounded-xl border border-emerald-700 bg-emerald-950/50 p-4">
           <p className="text-sm font-semibold text-emerald-300">
-            Invitación creada (se muestra una sola vez):
+            Código de respaldo creado (se muestra una sola vez):
           </p>
           <code className="mt-1 block break-all rounded bg-slate-900 p-2 text-xs text-white">
             {lastInvitation}
@@ -83,46 +84,51 @@ export function UsersPage() {
       )}
 
       <form
-        className="grid grid-cols-1 gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4 md:grid-cols-4"
+        className="grid grid-cols-1 gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4 md:grid-cols-3"
         onSubmit={(e) => {
           e.preventDefault();
           setError(null);
-          create.mutate({ email, name, role });
+          setNotice(null);
+          create.mutate({ email, name: email.split('@')[0] ?? email, role });
         }}
       >
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Nombre"
-          className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white"
-          required
-        />
         <input
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="Correo"
+          placeholder="Correo de Google"
           className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white"
           required
         />
-        <select
-          value={role}
-          onChange={(e) => setRole(e.target.value as Role)}
-          className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white"
-        >
-          <option value="installer">Instalador</option>
-          <option value="warehouse_manager">Almacén</option>
-          <option value="administrator">Administrador</option>
-        </select>
+        <details className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-300">
+          <summary className="cursor-pointer">
+            Rol:{' '}
+            {role === 'installer'
+              ? 'Instalador'
+              : role === 'warehouse_manager'
+                ? 'Almacén'
+                : 'Administrador'}
+          </summary>
+          <select
+            value={role}
+            onChange={(e) => setRole(e.target.value as Role)}
+            className="mt-2 w-full rounded border border-slate-600 bg-slate-900 px-2 py-1 text-sm text-white"
+          >
+            <option value="installer">Instalador</option>
+            <option value="warehouse_manager">Almacén</option>
+            <option value="administrator">Administrador</option>
+          </select>
+        </details>
         <button
           type="submit"
           disabled={create.isPending}
           className="rounded-lg bg-sky-600 py-2 font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
         >
-          {create.isPending ? 'Creando…' : 'Crear usuario'}
+          {create.isPending ? 'Agregando…' : 'Agregar usuario'}
         </button>
       </form>
 
+      {notice && <p className="text-sm text-emerald-400">{notice}</p>}
       {error && <p className="text-sm text-red-400">{error}</p>}
 
       <div className="overflow-x-auto rounded-xl border border-slate-800">
@@ -159,6 +165,7 @@ export function UsersPage() {
                               window.confirm('Esto invalidará el código anterior. ¿Generar otro?')
                             ) {
                               setError(null);
+                              setNotice(null);
                               reissue.mutate(u);
                             }
                           }}

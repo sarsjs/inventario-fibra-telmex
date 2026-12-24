@@ -29,10 +29,10 @@ export function apiMe(token: string): Promise<AuthUser> {
   });
 }
 
-export function apiLinkAccount(idToken: string, invitationToken: string): Promise<AuthUser> {
+export function apiLinkAccount(idToken: string, invitationToken?: string): Promise<AuthUser> {
   return apiRequest<AuthUser>('/v1/auth/link', undefined, {
     method: 'POST',
-    body: JSON.stringify({ idToken, invitationToken }),
+    body: JSON.stringify({ idToken, ...(invitationToken ? { invitationToken } : {}) }),
   });
 }
 

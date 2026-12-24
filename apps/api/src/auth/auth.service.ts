@@ -9,6 +9,7 @@ import {
 import type { Auth, DecodedIdToken } from 'firebase-admin/auth';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../common/types/auth-user';
+import { Prisma } from '../generated/prisma/client';
 import type { Role } from '../generated/prisma/client';
 import { InvitationsService } from '../invitations/invitations.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -42,10 +43,10 @@ export class AuthService {
   /**
    * Links a verified Firebase account to an invited user. This route is @Public
    * (the global guard would block invited users with no firebaseUid yet), so we
-   * verify everything explicitly here and trust nothing from the client except
-   * the bearer ID token, which Firebase cryptographically signs.
+   * verify everything explicitly here. A matching, verified Google email and an
+   * active invitation are sufficient; the shared invitation token is optional.
    */
-  async linkAccount(idToken: string, invitationToken: string, ip?: string): Promise<SafeUser> {
+  async linkAccount(idToken: string, invitationToken?: string, ip?: string): Promise<SafeUser> {
     const auth = this.requireAuth();
 
     let decoded: DecodedIdToken;
@@ -61,21 +62,25 @@ export class AuthService {
     if (decoded.email_verified !== true) {
       throw new ForbiddenException('Email address is not verified');
     }
-    const tokenEmail = decoded.email?.toLowerCase();
+    const tokenEmail = decoded.email?.toLowerCase().trim();
     if (!tokenEmail) {
       throw new ForbiddenException('Email address is required');
     }
 
-    // Validate the invitation by hash, expiry and exact email match. Never
-    // auto-link by email coincidence alone: the invitation is the credential.
-    const tokenHash = this.invitations.hashToken(invitationToken);
-    const invitation = await this.prisma.invitation.findUnique({ where: { tokenHash } });
-    if (!invitation) throw new ForbiddenException('Invalid invitation');
-    if (invitation.usedAt) throw new ForbiddenException('Invitation has already been used');
-    if (invitation.expiresAt.getTime() < Date.now())
-      throw new ForbiddenException('Invitation has expired');
-    if (invitation.email.toLowerCase() !== tokenEmail) {
-      throw new ForbiddenException('Invitation does not match this email address');
+    // A shared token is optional: verified Google email plus an unexpired,
+    // unused invitation for the same email is enough to activate the account.
+    let invitationId: string | null = null;
+    if (invitationToken) {
+      const tokenHash = this.invitations.hashToken(invitationToken);
+      const invitation = await this.prisma.invitation.findUnique({ where: { tokenHash } });
+      if (!invitation) throw new ForbiddenException('Invalid invitation');
+      if (invitation.usedAt) throw new ForbiddenException('Invitation has already been used');
+      if (invitation.expiresAt.getTime() < Date.now())
+        throw new ForbiddenException('Invitation has expired');
+      if (invitation.email.toLowerCase() !== tokenEmail) {
+        throw new ForbiddenException('Invitation does not match this email address');
+      }
+      invitationId = invitation.id;
     }
 
     // Prevent account takeover: a Firebase account must not already be linked.
@@ -87,12 +92,31 @@ export class AuthService {
     }
 
     const linked = await this.prisma.$transaction(async (tx) => {
+      // Serialize first sign-ins for the same invited email.
+      await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${tokenEmail})::bigint)`);
       const user = await tx.user.findUnique({ where: { email: tokenEmail } });
       if (!user) throw new ForbiddenException('No user registered for this email address');
-      if (user.firebaseUid && user.firebaseUid !== decoded.uid) {
-        throw new ConflictException('User is already linked to a different account');
+      if (user.status !== 'invited' || user.firebaseUid) {
+        throw new ConflictException('User is not pending or is already linked');
       }
-      await tx.invitation.update({ where: { id: invitation.id }, data: { usedAt: new Date() } });
+
+      if (invitationId) {
+        await tx.invitation.update({ where: { id: invitationId }, data: { usedAt: new Date() } });
+      } else {
+        const validInvitation = await tx.invitation.findFirst({
+          where: {
+            email: tokenEmail,
+            usedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+        });
+        if (!validInvitation) throw new ForbiddenException('No active invitation for this email');
+        await tx.invitation.updateMany({
+          where: { email: tokenEmail, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+      }
+
       return tx.user.update({
         where: { id: user.id },
         data: { firebaseUid: decoded.uid, status: 'active', lastLoginAt: new Date() },
