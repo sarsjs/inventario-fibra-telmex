@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../auth/AuthContext';
-import { useState } from 'react';
+import { useLocation } from 'react-router';
+import { useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/api';
 
 interface ProductOption {
@@ -37,7 +38,13 @@ interface SerialRow {
 
 export function InventoryPage() {
   const { token } = useAuth();
-  const [mode, setMode] = useState<'stock' | 'serials'>('stock');
+  const location = useLocation();
+  const [mode, setMode] = useState<'stock' | 'serials'>(() =>
+    location.pathname.endsWith('/serials') ? 'serials' : 'stock',
+  );
+  useEffect(() => {
+    setMode(location.pathname.endsWith('/serials') ? 'serials' : 'stock');
+  }, [location.pathname]);
   const [productId, setProductId] = useState('');
   const [warehouseId, setWarehouseId] = useState('');
   const [quantity, setQuantity] = useState('1');
@@ -132,6 +139,16 @@ export function InventoryPage() {
         </button>
       </div>
 
+      {mode === 'serials' && (
+        <section className="rounded-2xl border border-emerald-900/70 bg-emerald-950/30 p-4">
+          <h2 className="font-semibold text-white">Ingreso continuo por series</h2>
+          <p className="mt-1 text-sm text-slate-400">
+            Escanea el código o captura la serie; después de registrar, el campo queda listo para la
+            siguiente. Las series duplicadas se rechazan.
+          </p>
+        </section>
+      )}
+
       <form
         className="grid gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4 md:grid-cols-4"
         onSubmit={(event) => {
@@ -214,30 +231,52 @@ export function InventoryPage() {
       </form>
 
       {mode === 'stock' && (
-        <div className="rounded-xl border border-slate-800">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-900 text-slate-400">
-              <tr>
-                <th className="px-4 py-2">SKU</th>
-                <th className="px-4 py-2">Producto</th>
-                <th className="px-4 py-2">Categoría</th>
-                <th className="px-4 py-2">Almacén</th>
-                <th className="px-4 py-2 text-right">Cantidad</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800 bg-slate-900/50 text-slate-200">
-              {(stock.data ?? []).map((s) => (
-                <tr key={s.id}>
-                  <td className="px-4 py-2">{s.product.sku}</td>
-                  <td className="px-4 py-2">{s.product.name}</td>
-                  <td className="px-4 py-2">{s.product.category.name}</td>
-                  <td className="px-4 py-2">{s.warehouse.name}</td>
-                  <td className="px-4 py-2 text-right font-mono">{Number(s.quantity)}</td>
+        <>
+          <div className="space-y-2 md:hidden">
+            {(stock.data ?? []).map((item) => (
+              <article
+                key={item.id}
+                className="rounded-2xl border border-slate-800 bg-slate-900 p-4"
+              >
+                <p className="font-mono text-sm font-semibold text-sky-300">{item.product.sku}</p>
+                <h2 className="mt-1 font-semibold text-white">{item.product.name}</h2>
+                <p className="mt-1 text-sm text-slate-400">
+                  {item.product.category.name} · {item.warehouse.name}
+                </p>
+                <div className="mt-3 flex items-center justify-between rounded-xl bg-slate-950 px-3 py-2">
+                  <span className="text-xs text-slate-500">Existencia</span>
+                  <span className="font-mono font-semibold text-emerald-300">
+                    {Number(item.quantity)}
+                  </span>
+                </div>
+              </article>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto rounded-xl border border-slate-800 md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-900 text-slate-400">
+                <tr>
+                  <th className="px-4 py-2">SKU</th>
+                  <th className="px-4 py-2">Producto</th>
+                  <th className="px-4 py-2">Categoría</th>
+                  <th className="px-4 py-2">Almacén</th>
+                  <th className="px-4 py-2 text-right">Cantidad</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-800 bg-slate-900/50 text-slate-200">
+                {(stock.data ?? []).map((s) => (
+                  <tr key={s.id}>
+                    <td className="px-4 py-2">{s.product.sku}</td>
+                    <td className="px-4 py-2">{s.product.name}</td>
+                    <td className="px-4 py-2">{s.product.category.name}</td>
+                    <td className="px-4 py-2">{s.warehouse.name}</td>
+                    <td className="px-4 py-2 text-right font-mono">{Number(s.quantity)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {mode === 'stock' && (
@@ -318,28 +357,47 @@ export function InventoryPage() {
       )}
 
       {mode === 'serials' && (
-        <div className="rounded-xl border border-slate-800">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-900 text-slate-400">
-              <tr>
-                <th className="px-4 py-2">Serie</th>
-                <th className="px-4 py-2">Producto</th>
-                <th className="px-4 py-2">SKU</th>
-                <th className="px-4 py-2">Estado</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800 bg-slate-900/50 text-slate-200">
-              {(serials.data ?? []).map((s) => (
-                <tr key={s.id}>
-                  <td className="px-4 py-2 font-mono">{s.serial}</td>
-                  <td className="px-4 py-2">{s.product.name}</td>
-                  <td className="px-4 py-2">{s.product.sku}</td>
-                  <td className="px-4 py-2">{s.status}</td>
+        <>
+          <div className="space-y-2 md:hidden">
+            {(serials.data ?? []).map((item) => (
+              <article
+                key={item.id}
+                className="rounded-2xl border border-slate-800 bg-slate-900 p-4"
+              >
+                <p className="font-mono font-semibold text-sky-300">{item.serial}</p>
+                <h2 className="mt-1 font-medium text-white">{item.product.name}</h2>
+                <div className="mt-3 flex items-center justify-between text-sm">
+                  <span className="text-slate-500">{item.product.sku}</span>
+                  <span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-300">
+                    {item.status}
+                  </span>
+                </div>
+              </article>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto rounded-xl border border-slate-800 md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-900 text-slate-400">
+                <tr>
+                  <th className="px-4 py-2">Serie</th>
+                  <th className="px-4 py-2">Producto</th>
+                  <th className="px-4 py-2">SKU</th>
+                  <th className="px-4 py-2">Estado</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-800 bg-slate-900/50 text-slate-200">
+                {(serials.data ?? []).map((s) => (
+                  <tr key={s.id}>
+                    <td className="px-4 py-2 font-mono">{s.serial}</td>
+                    <td className="px-4 py-2">{s.product.name}</td>
+                    <td className="px-4 py-2">{s.product.sku}</td>
+                    <td className="px-4 py-2">{s.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   );

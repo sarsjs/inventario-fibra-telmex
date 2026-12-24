@@ -25,6 +25,22 @@ export interface AuditEntry {
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
+  listRecent(take = 100) {
+    return this.prisma.auditLog.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(200, Math.max(1, Math.floor(take))),
+      select: {
+        id: true,
+        actorEmail: true,
+        action: true,
+        targetType: true,
+        targetId: true,
+        detail: true,
+        createdAt: true,
+      },
+    });
+  }
+
   async record(entry: AuditEntry): Promise<void> {
     await this.prisma.auditLog.create({
       data: {

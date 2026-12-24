@@ -7,6 +7,12 @@ import { AppLayout } from './layout/AppLayout';
 import { ForbiddenPage } from './pages/ForbiddenPage';
 import type { Role } from './lib/types';
 
+const DeliveriesPage = lazy(() =>
+  import('./pages/admin/DeliveriesPage').then((m) => ({ default: m.DeliveriesPage })),
+);
+const AuditPage = lazy(() =>
+  import('./pages/admin/AuditPage').then((m) => ({ default: m.AuditPage })),
+);
 const AdminDashboard = lazy(() =>
   import('./pages/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard })),
 );
@@ -68,6 +74,22 @@ const router = createBrowserRouter([
         element: (
           <RequireRole role="administrator">
             <InventoryPage />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'admin/deliveries',
+        element: (
+          <RequireRole role="administrator">
+            <DeliveriesPage />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'admin/audit',
+        element: (
+          <RequireRole role="administrator">
+            <AuditPage />
           </RequireRole>
         ),
       },

@@ -79,7 +79,7 @@ export function WarehouseDashboard() {
   const [warehouseId, setWarehouseId] = useState('');
   const [productId, setProductId] = useState('');
   const [quantity, setQuantity] = useState('1');
-  const [serialId, setSerialId] = useState('');
+  const [serialIds, setSerialIds] = useState<string[]>([]);
   const [condition, setCondition] = useState<'good' | 'damaged' | 'incomplete'>('good');
   const installers = useQuery({
     queryKey: ['installers'],
@@ -124,20 +124,16 @@ export function WarehouseDashboard() {
         body: JSON.stringify({
           installerId,
           warehouseId,
-          lines: [
-            {
-              productId,
-              quantity: product?.requiresSerial ? 1 : Number(quantity),
-              ...(product?.requiresSerial ? { serialNumberId: serialId } : {}),
-            },
-          ],
+          lines: product?.requiresSerial
+            ? serialIds.map((serialNumberId) => ({ productId, quantity: 1, serialNumberId }))
+            : [{ productId, quantity: Number(quantity) }],
         }),
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['assignments'] });
       void qc.invalidateQueries({ queryKey: ['stock'] });
       setQuantity('1');
-      setSerialId('');
+      setSerialIds([]);
     },
   });
   const confirm = useMutation({
@@ -159,7 +155,15 @@ export function WarehouseDashboard() {
   });
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-white">Entregas a instaladores</h1>
+      <header>
+        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-sky-300">
+          Operación de almacén
+        </p>
+        <h1 className="mt-2 text-2xl font-bold text-white">Entregas y devoluciones</h1>
+        <p className="mt-1 text-sm text-slate-400">
+          Asigna materiales, confirma recepciones y revisa devoluciones.
+        </p>
+      </header>
       <form
         className="grid gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4 md:grid-cols-2"
         onSubmit={(event) => {
@@ -188,7 +192,10 @@ export function WarehouseDashboard() {
           <select
             required
             value={warehouseId}
-            onChange={(event) => setWarehouseId(event.target.value)}
+            onChange={(event) => {
+              setWarehouseId(event.target.value);
+              setSerialIds([]);
+            }}
             className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
           >
             <option value="">Selecciona almacén</option>
@@ -206,7 +213,7 @@ export function WarehouseDashboard() {
             value={productId}
             onChange={(event) => {
               setProductId(event.target.value);
-              setSerialId('');
+              setSerialIds([]);
             }}
             className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
           >
@@ -222,24 +229,41 @@ export function WarehouseDashboard() {
           </select>
         </label>
         {product?.requiresSerial ? (
-          <label className="space-y-1 text-sm text-slate-300">
-            Serie
-            <select
-              required
-              value={serialId}
-              onChange={(event) => setSerialId(event.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
-            >
-              <option value="">Selecciona serie</option>
+          <fieldset className="space-y-2 rounded-xl border border-slate-700 bg-slate-950/60 p-3 text-sm text-slate-300 md:col-span-2">
+            <legend className="px-1 font-semibold text-white">Entregar series exactas</legend>
+            <p className="text-xs text-slate-500">
+              Seleccionadas: {serialIds.length}. Cada serie se entrega como una unidad.
+            </p>
+            {!serials.isPending && !serials.data?.some((item) => item.status === 'available') && (
+              <p className="rounded-lg bg-slate-900 p-3 text-slate-400">
+                No hay series disponibles para este producto en el almacén seleccionado.
+              </p>
+            )}
+            <div className="max-h-56 space-y-2 overflow-y-auto">
               {(serials.data || [])
                 .filter((item) => item.status === 'available')
                 .map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.serial}
-                  </option>
+                  <label
+                    key={item.id}
+                    className="flex min-h-11 items-center gap-3 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={serialIds.includes(item.id)}
+                      onChange={(event) =>
+                        setSerialIds((current) =>
+                          event.target.checked
+                            ? [...current, item.id]
+                            : current.filter((id) => id !== item.id),
+                        )
+                      }
+                      className="h-5 w-5 accent-sky-500"
+                    />
+                    <span className="font-mono text-sky-300">{item.serial}</span>
+                  </label>
                 ))}
-            </select>
-          </label>
+            </div>
+          </fieldset>
         ) : (
           <label className="space-y-1 text-sm text-slate-300">
             Cantidad
@@ -256,8 +280,8 @@ export function WarehouseDashboard() {
         )}
         <div className="md:col-span-2">
           <button
-            disabled={issue.isPending}
-            className="rounded-lg bg-sky-600 px-4 py-2 font-semibold text-white"
+            disabled={issue.isPending || Boolean(product?.requiresSerial && serialIds.length === 0)}
+            className="min-h-11 rounded-xl bg-sky-500 px-4 py-2 font-bold text-slate-950 disabled:opacity-40"
           >
             {issue.isPending ? 'Registrando…' : 'Emitir entrega'}
           </button>

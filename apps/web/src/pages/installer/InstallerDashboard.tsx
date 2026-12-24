@@ -24,6 +24,13 @@ type Assignment = {
   lines: Line[];
 };
 
+const STATUS_LABEL: Record<string, string> = {
+  in_transit: 'En tránsito',
+  pending_confirmation: 'Pendiente de confirmación',
+  open: 'Asignado',
+  closed: 'Cerrado',
+};
+
 function coordinates(): Promise<{ latitude?: number; longitude?: number }> {
   if (!navigator.geolocation) return Promise.resolve({});
   return new Promise((resolve) =>
@@ -97,6 +104,7 @@ export function InstallerDashboard() {
   const qc = useQueryClient();
   const [workOrder, setWorkOrder] = useState('');
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
   const query = useQuery({
     queryKey: ['assignments'],
     queryFn: () => apiRequest<Assignment[]>('/v1/assignments', token!),
@@ -121,6 +129,7 @@ export function InstallerDashboard() {
     },
     onSuccess: () => {
       setEvidenceFile(null);
+      setQuantities({});
       void qc.invalidateQueries({ queryKey: ['assignments'] });
       void qc.invalidateQueries({ queryKey: ['returns'] });
     },
@@ -139,8 +148,13 @@ export function InstallerDashboard() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white">Mis materiales</h1>
-        <p className="mt-1 text-slate-400">Sesión de {user!.email}</p>
+        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-sky-300">
+          Material asignado
+        </p>
+        <h1 className="mt-2 text-2xl font-bold text-white">Mi material</h1>
+        <p className="mt-1 text-sm text-slate-400">
+          Hola, {user?.email.split('@')[0]} · revisa saldo, consumo y devoluciones.
+        </p>
       </div>
       {query.data?.some(
         (assignment) => assignment.status === 'in_transit' || assignment.status === 'open',
@@ -218,63 +232,138 @@ export function InstallerDashboard() {
             const pending = line.returns
               .filter((item) => item.status === 'pending')
               .reduce((sum, item) => sum + Number(item.quantity), 0);
-            const remaining =
-              Number(line.quantity) - Number(line.consumed) - Number(line.returned) - pending;
+            const assigned = Number(line.quantity);
+            const remaining = Math.max(
+              0,
+              assigned - Number(line.consumed) - Number(line.returned) - pending,
+            );
+            const reportableRemaining = line.serialNumber ? Math.floor(remaining) : remaining;
+            const quantityValue = quantities[line.id] ?? String(reportableRemaining);
+            const reportQuantity = Number(quantityValue);
+            const validQuantity =
+              Number.isFinite(reportQuantity) &&
+              reportQuantity > 0 &&
+              reportQuantity <= reportableRemaining &&
+              (!line.serialNumber || reportQuantity === 1);
+            const remainingPercent = assigned > 0 ? Math.round((remaining / assigned) * 100) : 0;
             return (
-              <div
+              <article
                 key={line.id}
-                className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 py-3"
+                className="mt-3 rounded-2xl border border-slate-800 bg-slate-950/60 p-4"
               >
-                <div>
-                  <p className="text-white">
-                    {line.product.name} <span className="text-slate-400">({line.product.sku})</span>
-                  </p>
-                  <p className="text-sm text-slate-400">
-                    {line.serialNumber ? 'Serie ' + line.serialNumber.serial + ' · ' : ''}Asignado{' '}
-                    {line.quantity} · Consumido {line.consumed} · Devuelto {line.returned}
-                    {pending > 0 ? ' · Devolución en revisión ' + pending : ''}
-                  </p>
-                  <div className="flex gap-3 pt-1">
-                    {line.consumptions
-                      .filter((item) => item.evidencePath)
-                      .map((item) => (
-                        <EvidenceButton
-                          key={item.id}
-                          kind="consumption"
-                          id={item.id}
-                          token={token!}
-                        />
-                      ))}
-                    {line.returns
-                      .filter((item) => item.evidencePath)
-                      .map((item) => (
-                        <EvidenceButton key={item.id} kind="return" id={item.id} token={token!} />
-                      ))}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-mono text-sm font-semibold text-sky-300">
+                      {line.serialNumber?.serial ?? line.product.sku}
+                    </p>
+                    <h3 className="mt-1 font-semibold text-white">{line.product.name}</h3>
+                    {line.serialNumber && (
+                      <p className="mt-1 text-xs text-slate-400">Equipo serializado individual</p>
+                    )}
                   </div>
+                  <span className="shrink-0 rounded-full bg-sky-950 px-3 py-1 text-xs font-semibold text-sky-300">
+                    {assignment.status === 'open'
+                      ? 'Asignado'
+                      : (STATUS_LABEL[assignment.status] ?? assignment.status)}
+                  </span>
                 </div>
-                {remaining > 0 && assignment.status === 'open' && (
-                  <div className="flex gap-2">
-                    <button
-                      disabled={action.isPending || !workOrder.trim() || !evidenceFile}
-                      onClick={() =>
-                        action.mutate({ id: line.id, kind: 'consume', quantity: remaining })
-                      }
-                      className="rounded-lg bg-sky-700 px-3 py-2 text-sm text-white disabled:opacity-50"
-                    >
-                      Registrar consumo con foto
-                    </button>
-                    <button
-                      disabled={action.isPending || pending > 0 || !evidenceFile}
-                      onClick={() =>
-                        action.mutate({ id: line.id, kind: 'return', quantity: remaining })
-                      }
-                      className="rounded-lg bg-slate-700 px-3 py-2 text-sm text-white disabled:opacity-50"
-                    >
-                      Solicitar devolución con foto
-                    </button>
+
+                {!line.serialNumber && (
+                  <div className="mt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span className="text-slate-400">Metros disponibles</span>
+                      <span
+                        className={
+                          remainingPercent < 20
+                            ? 'font-mono font-semibold text-rose-300'
+                            : 'font-mono font-semibold text-emerald-300'
+                        }
+                      >
+                        {remaining} m / {assigned} m ({remainingPercent}%)
+                      </span>
+                    </div>
+                    <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-800">
+                      <div
+                        className={
+                          remainingPercent < 20
+                            ? 'h-full rounded-full bg-rose-500'
+                            : 'h-full rounded-full bg-emerald-400'
+                        }
+                        style={{ width: remainingPercent + '%' }}
+                      />
+                    </div>
                   </div>
                 )}
-              </div>
+
+                <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-400">
+                  <span>Asignado {line.quantity}</span>
+                  <span>·</span>
+                  <span>Consumido {line.consumed}</span>
+                  <span>·</span>
+                  <span>Devuelto {line.returned}</span>
+                  {pending > 0 && <span>· Devolución en revisión {pending}</span>}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-3">
+                  {line.consumptions
+                    .filter((item) => item.evidencePath)
+                    .map((item) => (
+                      <EvidenceButton
+                        key={item.id}
+                        kind="consumption"
+                        id={item.id}
+                        token={token!}
+                      />
+                    ))}
+                  {line.returns
+                    .filter((item) => item.evidencePath)
+                    .map((item) => (
+                      <EvidenceButton key={item.id} kind="return" id={item.id} token={token!} />
+                    ))}
+                </div>
+
+                {remaining > 0 && assignment.status === 'open' && (
+                  <div className="mt-4 space-y-3 border-t border-slate-800 pt-4">
+                    <label className="block max-w-xs space-y-1 text-sm text-slate-300">
+                      {line.serialNumber ? 'Unidades a reportar' : 'Metros a reportar'}
+                      <input
+                        type="number"
+                        min={line.serialNumber ? 1 : 0.001}
+                        max={reportableRemaining}
+                        step={line.serialNumber ? 1 : 'any'}
+                        value={quantityValue}
+                        onChange={(event) =>
+                          setQuantities({ ...quantities, [line.id]: event.target.value })
+                        }
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 font-mono text-white"
+                      />
+                    </label>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <button
+                        disabled={
+                          action.isPending || !validQuantity || !workOrder.trim() || !evidenceFile
+                        }
+                        onClick={() =>
+                          action.mutate({ id: line.id, kind: 'consume', quantity: reportQuantity })
+                        }
+                        className="min-h-12 rounded-xl bg-sky-500 px-3 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-40"
+                      >
+                        Registrar consumo
+                      </button>
+                      <button
+                        disabled={
+                          action.isPending || !validQuantity || pending > 0 || !evidenceFile
+                        }
+                        onClick={() =>
+                          action.mutate({ id: line.id, kind: 'return', quantity: reportQuantity })
+                        }
+                        className="min-h-12 rounded-xl bg-slate-800 px-3 py-2.5 text-sm font-semibold text-slate-100 disabled:opacity-40"
+                      >
+                        Solicitar devolución
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </article>
             );
           })}
         </section>

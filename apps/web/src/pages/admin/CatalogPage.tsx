@@ -146,7 +146,28 @@ export function CatalogPage() {
         </form>
       </div>
 
-      <div className="rounded-xl border border-slate-800">
+      <div className="space-y-2 md:hidden">
+        {(prods.data ?? []).map((product) => (
+          <article
+            key={product.id}
+            className="rounded-2xl border border-slate-800 bg-slate-900 p-4"
+          >
+            <p className="font-mono text-sm font-semibold text-sky-300">{product.sku}</p>
+            <h2 className="mt-1 font-semibold text-white">{product.name}</h2>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs">
+              <span className="rounded-full bg-slate-800 px-2.5 py-1 text-slate-300">
+                {product.category?.name}
+              </span>
+              {product.requiresSerial && (
+                <span className="rounded-full bg-sky-950 px-2.5 py-1 text-sky-300">
+                  Control por serie
+                </span>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+      <div className="hidden overflow-x-auto rounded-xl border border-slate-800 md:block">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-900 text-slate-400">
             <tr>
