@@ -9,12 +9,31 @@ export class EvidenceStorageService {
   constructor(private readonly config: ConfigService) {}
 
   private settings() {
-    const url = this.config.get<string>('SUPABASE_URL')?.replace(/\/$/, '');
+    const configuredUrl = this.config.get<string>('SUPABASE_URL');
     const key = this.config.get<string>('SUPABASE_SERVICE_ROLE_KEY');
     const bucket = this.config.get<string>('SUPABASE_BUCKET');
-    if (!url || !key || !bucket)
+    if (!configuredUrl || !key || !bucket)
       throw new ServiceUnavailableException('Evidence storage is not configured');
-    return { url, key, bucket };
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(configuredUrl);
+    } catch {
+      throw new ServiceUnavailableException('Evidence storage URL is invalid');
+    }
+    if (
+      parsedUrl.protocol !== 'https:' ||
+      !/^[a-z0-9-]+\.supabase\.co$/i.test(parsedUrl.hostname) ||
+      parsedUrl.port ||
+      parsedUrl.username ||
+      parsedUrl.password ||
+      (parsedUrl.pathname !== '/' && parsedUrl.pathname !== '') ||
+      parsedUrl.search ||
+      parsedUrl.hash
+    ) {
+      throw new ServiceUnavailableException('Evidence storage URL is invalid');
+    }
+    return { url: parsedUrl.origin, key, bucket };
   }
 
   decodeImage(
