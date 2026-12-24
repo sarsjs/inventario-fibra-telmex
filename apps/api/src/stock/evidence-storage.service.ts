@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 
 export type EvidenceMimeType = 'image/jpeg' | 'image/png' | 'image/webp';
 
+const SUPABASE_PROJECT_ORIGIN = 'https://bccaoytzhkrbvswoeunn.supabase.co';
+
 @Injectable()
 export class EvidenceStorageService {
   constructor(private readonly config: ConfigService) {}
@@ -22,18 +24,15 @@ export class EvidenceStorageService {
       throw new ServiceUnavailableException('Evidence storage URL is invalid');
     }
     if (
+      parsedUrl.origin !== SUPABASE_PROJECT_ORIGIN ||
       parsedUrl.protocol !== 'https:' ||
-      !/^[a-z0-9-]+\.supabase\.co$/i.test(parsedUrl.hostname) ||
-      parsedUrl.port ||
-      parsedUrl.username ||
-      parsedUrl.password ||
-      (parsedUrl.pathname !== '/' && parsedUrl.pathname !== '') ||
+      parsedUrl.pathname !== '/' ||
       parsedUrl.search ||
       parsedUrl.hash
     ) {
       throw new ServiceUnavailableException('Evidence storage URL is invalid');
     }
-    return { url: parsedUrl.origin, key, bucket };
+    return { url: SUPABASE_PROJECT_ORIGIN, key, bucket };
   }
 
   decodeImage(
