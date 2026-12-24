@@ -1,5 +1,5 @@
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ConfigService } from '@nestjs/config';
 import { EvidenceStorageService } from './evidence-storage.service';
 
@@ -30,6 +30,29 @@ describe('EvidenceStorageService', () => {
     await expect(
       unsafeStorage.upload('scope/id/file.png', Buffer.from('x'), 'image/png'),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('encodes evidence path segments before requesting Supabase', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', fetchMock);
+    const configuredStorage = new EvidenceStorageService({
+      get: (name: string) =>
+        ({
+          SUPABASE_URL: 'https://bccaoytzhkrbvswoeunn.supabase.co',
+          SUPABASE_SERVICE_ROLE_KEY: 'test-key',
+          SUPABASE_BUCKET: 'evidence',
+        })[name],
+    } as unknown as ConfigService);
+
+    try {
+      await configuredStorage.upload('scope/id?query=1/file.png', Buffer.from('x'), 'image/png');
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://bccaoytzhkrbvswoeunn.supabase.co/storage/v1/object/evidence/scope/id%3Fquery%3D1/file.png',
+        expect.any(Object),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('rejects image data that does not match its declared type', () => {

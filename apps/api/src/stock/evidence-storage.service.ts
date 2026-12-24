@@ -64,23 +64,34 @@ export class EvidenceStorageService {
     return { bytes, mimeType: mimeType as EvidenceMimeType, ext };
   }
 
+  private objectPath(path: string): string {
+    const segments = path.split('/');
+    if (segments.some((segment) => !segment || segment === '.' || segment === '..'))
+      throw new BadRequestException('Evidence path is invalid');
+    return segments.map(encodeURIComponent).join('/');
+  }
+
   async upload(path: string, bytes: Buffer, mimeType: EvidenceMimeType): Promise<void> {
-    const { url, key, bucket } = this.settings();
-    const response = await fetch(`${url}/storage/v1/object/${encodeURIComponent(bucket)}/${path}`, {
-      method: 'POST',
-      headers: {
-        apikey: key,
-        'Content-Type': mimeType,
-        'x-upsert': 'false',
+    const { key, bucket } = this.settings();
+    const safePath = this.objectPath(path);
+    const response = await fetch(
+      `${SUPABASE_PROJECT_ORIGIN}/storage/v1/object/${encodeURIComponent(bucket)}/${safePath}`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: key,
+          'Content-Type': mimeType,
+          'x-upsert': 'false',
+        },
+        body: new Uint8Array(bytes),
       },
-      body: new Uint8Array(bytes),
-    });
+    );
     if (!response.ok) throw new ServiceUnavailableException('Evidence upload failed');
   }
 
   async remove(path: string): Promise<void> {
-    const { url, key, bucket } = this.settings();
-    await fetch(`${url}/storage/v1/object/${encodeURIComponent(bucket)}`, {
+    const { key, bucket } = this.settings();
+    await fetch(`${SUPABASE_PROJECT_ORIGIN}/storage/v1/object/${encodeURIComponent(bucket)}`, {
       method: 'DELETE',
       headers: { apikey: key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ prefixes: [path] }),
@@ -88,9 +99,10 @@ export class EvidenceStorageService {
   }
 
   async signedUrl(path: string): Promise<string> {
-    const { url, key, bucket } = this.settings();
+    const { key, bucket } = this.settings();
+    const safePath = this.objectPath(path);
     const response = await fetch(
-      `${url}/storage/v1/object/sign/${encodeURIComponent(bucket)}/${path}`,
+      `${SUPABASE_PROJECT_ORIGIN}/storage/v1/object/sign/${encodeURIComponent(bucket)}/${safePath}`,
       {
         method: 'POST',
         headers: { apikey: key, 'Content-Type': 'application/json' },
@@ -102,7 +114,7 @@ export class EvidenceStorageService {
     if (!result.signedURL) throw new ServiceUnavailableException('Evidence link was not returned');
     return result.signedURL.startsWith('http')
       ? result.signedURL
-      : `${url}/storage/v1${result.signedURL}`;
+      : `${SUPABASE_PROJECT_ORIGIN}/storage/v1${result.signedURL}`;
   }
 
   path(scope: string, id: string, ext: string): string {
