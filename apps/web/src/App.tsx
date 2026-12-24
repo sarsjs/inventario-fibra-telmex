@@ -28,6 +28,7 @@ const InstallerDashboard = lazy(() =>
 const WarehouseDashboard = lazy(() =>
   import('./pages/warehouse/WarehouseDashboard').then((m) => ({ default: m.WarehouseDashboard })),
 );
+const InventarioFibraTelmex = lazy(() => import('./pages/admin/InventarioFibraTelmex.jsx'));
 const InventoryPage = lazy(() =>
   import('./pages/warehouse/InventoryPage').then((m) => ({ default: m.InventoryPage })),
 );
@@ -58,6 +59,14 @@ const router = createBrowserRouter([
         element: (
           <RequireRole role="administrator">
             <AdminDashboard />
+          </RequireRole>
+        ),
+      },
+      {
+        path: 'admin/prototype',
+        element: (
+          <RequireRole role="administrator">
+            <InventarioFibraTelmex />
           </RequireRole>
         ),
       },

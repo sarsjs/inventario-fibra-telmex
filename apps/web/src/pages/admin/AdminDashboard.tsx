@@ -19,6 +19,12 @@ const shortcuts = [
   { to: '/admin/deliveries', label: 'Revisar entregas', detail: 'Material y evidencia', icon: '↗' },
   { to: '/admin/users', label: 'Usuarios y roles', detail: 'Accesos de la app', icon: '♙' },
   { to: '/admin/audit', label: 'Abrir auditoría', detail: 'Actividad registrada', icon: '✓' },
+  {
+    to: '/admin/prototype',
+    label: 'Probar interfaz completa',
+    detail: 'Demo interactiva con datos de muestra',
+    icon: '▣',
+  },
 ];
 
 function Metric({ label, value, note }: { label: string; value: number | string; note: string }) {
