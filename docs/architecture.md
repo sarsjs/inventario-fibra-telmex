@@ -3,27 +3,26 @@
 ## Capas
 
 ```
-[ PWA React ] --HTTPS/REST--> [ API NestJS ] --> [ PostgreSQL (Supabase) vía Prisma 7 ]
-      |                             |
-      |-- Firebase Auth -----------+   (verifica el ID token en cada petición)
+[ PWA React / Vercel ] --HTTPS/REST--> [ API NestJS / Railway ] --> [ PostgreSQL / Supabase vía Prisma 7 ]
+      |                                         |
+      |-- Firebase Auth -----------------------+ (verifica el ID token)
       |
       +-- Supabase Storage <-- URL firmada emitida por la API
 ```
 
-La API es la puerta de acceso a PostgreSQL y Supabase Storage. El frontend no recibe claves de servicio ni acceso directo a PostgreSQL.
+La API es la puerta de acceso a PostgreSQL y Storage. El frontend no recibe claves de servicio ni acceso directo a PostgreSQL.
 
 ## Decisiones clave
 
 - **Monorepo pnpm**: tipos compartidos en `packages/shared`.
 - **Prisma 7 con driver adapter** (`@prisma/adapter-pg` + `pg`): conexión mediante adaptador PostgreSQL.
 - **RBAC en servidor**: los roles viven en la base; cada endpoint valida token y rol.
-- **Auditoría**: los movimientos y registros de auditoría se conservan; las correcciones se hacen con operaciones compensatorias.
-- **Evidencia privada**: la API valida fotos, las guarda en un bucket privado y entrega enlaces firmados de corta duración.
-
-## Autenticación
-
-Firebase Auth autentica a la persona. El `firebaseUid` se vincula a un usuario de PostgreSQL y el backend verifica el ID token con Firebase Admin SDK. El navegador solo recibe la configuración pública `VITE_FIREBASE_*`; las credenciales de servicio solo existen en la API.
+- **Auditoría**: movimientos y registros de auditoría se conservan; las correcciones se hacen mediante operaciones compensatorias.
+- **Evidencia privada**: la API valida formato/tamaño, guarda fotos en Storage y entrega enlaces firmados de cinco minutos.
+- **Invitación simple**: el usuario invitado entra con Google; la cuenta se vincula automáticamente si el correo verificado coincide con la invitación activa.
 
 ## Estado de capacidades
 
-El frontend y API incluyen catálogo, usuarios, existencias, movimientos, asignaciones, acuses, consumos, devoluciones y consulta de evidencias. La cola de escrituras offline, reportes avanzados, GPS/device attestation y despliegue de producción requieren implementación o configuración adicional; no se consideran funciones disponibles solo por estar descritas en documentos anteriores.
+Implementado: autenticación, usuarios y roles, catálogo, almacenes, existencias, movimientos, asignaciones, acuses, consumos, devoluciones y consulta autorizada de evidencias. Los despliegues de web y API están activos.
+
+Pendiente: cola de escrituras offline, reportes avanzados, validación antifraude de GPS y dispositivo, alertas operativas y una prueba de aceptación desde Android. La ruta de salud comprueba API y PostgreSQL; no comprueba Firebase ni Supabase Storage. Revisar `docs/security.md` y `docs/database.md` antes de ampliar el uso.

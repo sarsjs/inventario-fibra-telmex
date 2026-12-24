@@ -4,8 +4,8 @@ Sistema para administrar materiales de telecomunicaciones: catálogo, almacenes,
 
 ## Stack
 
-- **web** — React 19 + TypeScript + Vite 8 + Tailwind CSS 4 (PWA).
-- **api** — NestJS 12 + TypeScript + Node 22.
+- **web** — React 19 + TypeScript + Vite 8 + Tailwind CSS 4 (PWA), desplegada en Vercel.
+- **api** — NestJS 12 + TypeScript + Node 22, desplegada en Railway.
 - **datos** — PostgreSQL administrado por Supabase, vía Prisma 7 (driver adapter).
 - **auth** — Firebase Auth (Google + email/password).
 - **archivos** — Supabase Storage con enlaces firmados.
@@ -49,15 +49,18 @@ Solo se versionan los archivos `.env.example`. Los valores reales se proveen fue
 ## Integridad y seguridad
 
 - Los movimientos se conservan; las correcciones se registran mediante operaciones compensatorias.
-- Entregas, consumos y devoluciones mantienen claves de idempotencia y usan transacciones.
+- Entregas, consumos y devoluciones usan transacciones y claves de idempotencia desde el cliente.
 - Los permisos se verifican en el backend.
 - Ningún secreto de Firebase, Supabase o PostgreSQL debe llegar al navegador ni a GitHub.
-- La evidencia se almacena en un bucket privado y se consulta mediante enlaces firmados temporales.
+- La evidencia se guarda en Storage y la API emite enlaces firmados temporales.
+- La autenticación automática de instaladores requiere correo de Google verificado y una invitación activa para ese mismo correo.
 
-## Estado actual y pendientes
+## Estado de producción
 
-El repositorio incluye autenticación y roles, catálogo, usuarios, existencias, movimientos, entregas, consumos, devoluciones y evidencia privada. Los flujos de API tienen pruebas automatizadas, y la integración de Storage se probó contra el proyecto configurado.
+La web y la API están desplegadas. En la última revisión, `/login` y `/health` respondieron correctamente; `/health` comprueba la conexión con la base de datos. CI valida lint, tipos, formato, build y pruebas automatizadas.
 
-Para ponerlo en producción aún hay que desplegar y configurar la web y API en sus dominios, registrar esos orígenes en `CORS_ORIGINS`, verificar que exista un administrador activo en la base y probar la experiencia completa desde un dispositivo Android. Reportes avanzados, sincronización de escrituras offline, GPS/device attestation y alertas operativas tampoco forman parte de lo implementado actualmente.
+Antes de ampliar el uso al equipo completo, falta completar una prueba en un Android real y confirmar en Supabase un respaldo reciente y una restauración de prueba. La cola de escrituras offline, los reportes avanzados y las alertas operativas no están implementados. La protección RLS de Supabase y los permisos SQL de la cuenta de aplicación deben confirmarse en la configuración real del proyecto; no están definidos en las migraciones del repositorio.
 
-Consulta `docs/architecture.md`, `docs/database.md` y `docs/security.md` antes de preparar un despliegue.
+El repositorio es privado. CodeQL no puede publicar resultados mientras GitHub Code Security no esté habilitado para este repositorio; la ejecución de CodeQL aparece fallida por esa limitación. No se debe interpretar como una aprobación de seguridad. Ver `docs/security.md`.
+
+Consulta `docs/architecture.md`, `docs/database.md` y `docs/security.md` para más detalles.
