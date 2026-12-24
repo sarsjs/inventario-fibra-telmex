@@ -81,6 +81,7 @@ const STATUS_LABEL = {
   damaged: 'Dañado',
   partial: 'Empezada / Parcial',
   depleted: 'Agotada (0 m)',
+  return_pending: 'Devolución pendiente',
   pending: 'Pendiente',
 };
 
@@ -91,6 +92,7 @@ const STATUS_TONE = {
   damaged: 'bg-rose-400/10 text-rose-300 ring-rose-400/20',
   partial: 'bg-amber-400/10 text-amber-300 ring-amber-400/20',
   depleted: 'bg-slate-700/70 text-slate-300 ring-slate-600',
+  return_pending: 'bg-amber-400/10 text-amber-300 ring-amber-400/20',
   pending: 'bg-amber-400/10 text-amber-300 ring-amber-400/20',
 };
 
@@ -98,14 +100,19 @@ const CATEGORY_NAMES = ['ONT', 'Fibra óptica', 'Conectividad', 'Instalación'];
 
 function makeOntUnits() {
   return Array.from({ length: 38 }, (_, index) => {
-    const number = String(index + 1).padStart(3, '0');
+    const number = String(index + 1).padStart(2, '0');
     let status = 'warehouse';
     let holder = '';
     let folio = '';
     if (index >= 28 && index < 34) {
       status = 'assigned';
       holder = index % 2 ? 'Ana Torres' : 'Luis Hernández';
-      folio = index % 2 ? 'DEL-2026-0842' : 'DEL-2026-0845';
+      folio =
+        index % 2
+          ? 'DEL-2026-0842'
+          : index === 30
+            ? 'DEL-2026-0839'
+            : 'DEL-2026-0845';
     } else if (index >= 34 && index < 37) {
       status = 'installed';
       holder = index === 35 ? 'Jorge Ramírez' : 'Luis Hernández';
@@ -151,7 +158,7 @@ function makeCoilUnits() {
       remaining: 860,
       status: 'assigned',
       holder: 'Luis Hernández',
-      folio: 'DEL-2026-0851',
+      folio: 'DEL-2026-0845',
     },
     { serial: 'BOB-2026-205', remaining: 1000, status: 'warehouse', holder: '', folio: '' },
     { serial: 'BOB-2026-209', remaining: 450, status: 'warehouse', holder: '', folio: '' },
@@ -290,7 +297,7 @@ function createInitialData() {
         folio: 'DEL-2026-0845',
         installer: 'Luis Hernández',
         warehouse: 'Almacén Central Cuernavaca',
-        items: 'ZTEG123456728 (ONT ZTE), BOB-2026-084 (1,000 m)',
+        items: 'ZTEG123456729 (ONT ZTE), ZTEG123456733 (ONT ZTE), BOB-2026-084 (640 m), BOB-2026-201 (860 m)',
         status: 'Verificada',
         gps: 'Precisión: 4 m',
         spoofed: false,
@@ -300,7 +307,7 @@ function createInitialData() {
         folio: 'DEL-2026-0842',
         installer: 'Ana Torres',
         warehouse: 'Almacén Central Cuernavaca',
-        items: 'BOB-2026-230 (1,000 m), HWTC80210010',
+        items: 'ZTEG123456730, ZTEG123456732, ZTEG123456734, BOB-2026-230 (720 m), HWTC80210010',
         status: 'Alerta',
         gps: 'GPS simulado detectado',
         spoofed: true,
@@ -310,7 +317,7 @@ function createInitialData() {
         folio: 'DEL-2026-0839',
         installer: 'Luis Hernández',
         warehouse: 'Cuernavaca Norte',
-        items: 'ZTEG123456729, 50× Conectores SC/APC',
+        items: 'ZTEG123456731, 50× Conectores SC/APC',
         status: 'Verificada',
         gps: 'Precisión: 7 m',
         spoofed: false,
@@ -407,6 +414,15 @@ const roleTitle = (role) =>
       : 'Administrador';
 const traceabilityLabel = (type) =>
   type === 'serial' ? 'Serializado' : type === 'lot' ? 'Por lote' : 'General';
+const getAvailableStock = (product) =>
+  product.type === 'serial'
+    ? product.units.filter(
+        (unit) =>
+          unit.status === 'warehouse' ||
+          (unit.status === 'partial' && unit.holder === 'Almacén Central Cuernavaca'),
+      ).length
+    : product.stock;
+
 const meterTone = (remaining, original) => {
   const percent = original ? remaining / original : 0;
   return percent > 0.5 ? 'text-emerald-300' : percent >= 0.2 ? 'text-amber-300' : 'text-rose-300';
@@ -612,7 +628,13 @@ export default function InventarioFibraTelmex() {
 
   const activeInstallerUnits = data.products.flatMap((product) =>
     product.units
-      .filter((unit) => unit.status === 'assigned' && unit.holder === 'Luis Hernández')
+      .filter(
+        (unit) =>
+          (unit.status === 'assigned' ||
+            unit.status === 'depleted' ||
+            unit.status === 'return_pending') &&
+          unit.holder === 'Luis Hernández',
+      )
       .map((unit) => ({
         ...unit,
         productId: product.id,
@@ -621,36 +643,69 @@ export default function InventarioFibraTelmex() {
       })),
   );
 
+  const pendingInstallerDeliveries = data.deliveries.filter(
+    (delivery) =>
+      delivery.installer === currentRole.user && delivery.status === 'Pendiente de acuse',
+  );
+  const currentMonthDeliveries = data.deliveries.filter((delivery) => {
+    const createdAt = new Date(delivery.createdAt);
+    const now = new Date();
+    return (
+      createdAt.getFullYear() === now.getFullYear() &&
+      createdAt.getMonth() === now.getMonth()
+    );
+  });
+  const categorySummary = CATEGORY_NAMES.map((category) => {
+    const products = data.products.filter((product) => product.category === category);
+    return {
+      label: category,
+      value: products.reduce((sum, product) => sum + product.stock, 0),
+      percent:
+        data.products.reduce((sum, product) => sum + product.stock, 0) > 0
+          ? Math.round(
+              (products.reduce((sum, product) => sum + product.stock, 0) /
+                data.products.reduce((sum, product) => sum + product.stock, 0)) *
+                100,
+            )
+          : 0,
+    };
+  }).filter((category) => category.value > 0);
+
   const kpis = [
     {
+      key: 'products',
       label: 'Total productos',
       value: data.products.length,
-      helper: 'Referencias activas',
+      helper: 'Referencias activas · toca para ver cuáles',
       icon: Package,
       tone: 'blue',
     },
     {
+      key: 'stock',
       label: 'Stock general',
       value: data.products.reduce((sum, product) => sum + product.stock, 0).toLocaleString('es-MX'),
-      helper: 'Unidades y lotes',
+      helper: 'Unidades y lotes · toca para desglosar',
       icon: Box,
       tone: 'green',
     },
     {
+      key: 'lowStock',
       label: 'Stock bajo',
-      value: data.products.filter((product) => product.stock <= product.min).length,
-      helper: 'Requieren reposición',
+      value: data.products.filter((product) => getAvailableStock(product) <= product.min).length,
+      helper: 'Productos debajo del mínimo',
       icon: AlertTriangle,
       tone: 'amber',
     },
     {
+      key: 'deliveries',
       label: 'Entregas del mes',
-      value: data.deliveries.length + 45,
-      helper: 'Incluye historial reciente',
+      value: currentMonthDeliveries.length,
+      helper: 'Registros disponibles en esta muestra',
       icon: Truck,
       tone: 'blue',
     },
     {
+      key: 'returns',
       label: 'Pendientes de devolución',
       value: data.returns.length,
       helper: 'Revisión física requerida',
@@ -658,9 +713,10 @@ export default function InventarioFibraTelmex() {
       tone: 'amber',
     },
     {
+      key: 'security',
       label: 'Alertas de seguridad',
       value: data.audit.filter((entry) => entry.spoofed).length,
-      helper: 'GPS simulado detectado',
+      helper: 'Eventos con ubicación simulada',
       icon: ShieldCheck,
       tone: 'red',
     },
@@ -824,23 +880,33 @@ export default function InventarioFibraTelmex() {
                             ? 'text-emerald-300 bg-emerald-400/10'
                             : 'text-cyan-300 bg-cyan-400/10';
                     return (
-                      <Panel key={item.label} className="p-4">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="text-xs font-semibold text-slate-500 sm:text-sm">
-                              {item.label}
-                            </p>
-                            <p className="mt-2 text-2xl font-black text-white sm:text-3xl">
-                              {item.value}
-                            </p>
-                            <p className="mt-1 hidden text-xs text-slate-500 sm:block">
-                              {item.helper}
-                            </p>
+                      <Panel key={item.key} className="p-0">
+                        <button
+                          type="button"
+                          onClick={() => setModal({ type: 'kpi', key: item.key })}
+                          aria-label={item.label + ': ' + item.value + '. Abrir desglose'}
+                          className="w-full rounded-2xl p-4 text-left transition hover:bg-slate-800/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="text-xs font-semibold text-slate-500 sm:text-sm">
+                                {item.label}
+                              </p>
+                              <p className="mt-2 text-2xl font-black text-white sm:text-3xl">
+                                {item.value}
+                              </p>
+                              <p className="mt-1 text-[11px] text-slate-500 sm:text-xs">
+                                {item.helper}
+                              </p>
+                            </div>
+                            <span className={'rounded-xl p-2 ' + tone}>
+                              <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
+                            </span>
                           </div>
-                          <span className={'rounded-xl p-2 ' + tone}>
-                            <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
+                          <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold text-cyan-300">
+                            Ver desglose <ChevronRight className="h-3 w-3" />
                           </span>
-                        </div>
+                        </button>
                       </Panel>
                     );
                   })}
@@ -850,7 +916,7 @@ export default function InventarioFibraTelmex() {
                     <div className="mb-4 flex items-center justify-between">
                       <div>
                         <h2 className="font-extrabold text-white">Tendencia de movimientos</h2>
-                        <p className="text-xs text-slate-500">Últimas seis semanas · muestra</p>
+                        <p className="text-xs text-slate-500">Gráfica ilustrativa · aún no hay histórico diario en esta muestra</p>
                       </div>
                       <BarChart3 className="h-5 w-5 text-cyan-300" />
                     </div>
@@ -880,12 +946,14 @@ export default function InventarioFibraTelmex() {
                       <Package className="h-5 w-5 text-cyan-300" />
                     </div>
                     <div className="space-y-4">
-                      {[
-                        { label: 'ONT', value: 38, percent: 68, color: 'bg-cyan-400' },
-                        { label: 'Fibra óptica', value: 8, percent: 46, color: 'bg-emerald-400' },
-                        { label: 'Conectividad', value: 86, percent: 82, color: 'bg-amber-400' },
-                        { label: 'Instalación', value: 124, percent: 59, color: 'bg-indigo-400' },
-                      ].map((item) => (
+                      {categorySummary.map((item, index) => {
+                        const colors = [
+                          'bg-cyan-400',
+                          'bg-emerald-400',
+                          'bg-amber-400',
+                          'bg-indigo-400',
+                        ];
+                        return (
                         <div key={item.label}>
                           <div className="mb-1 flex justify-between text-xs">
                             <span className="text-slate-300">{item.label}</span>
@@ -893,12 +961,13 @@ export default function InventarioFibraTelmex() {
                           </div>
                           <div className="h-2 overflow-hidden rounded-full bg-slate-800">
                             <div
-                              className={'h-full rounded-full ' + item.color}
+                              className={'h-full rounded-full ' + colors[index % colors.length]}
                               style={{ width: item.percent + '%' }}
                             />
                           </div>
                         </div>
-                      ))}
+                      );
+                      })}
                     </div>
                   </Panel>
                 </div>
@@ -998,7 +1067,8 @@ export default function InventarioFibraTelmex() {
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                   {visibleProducts.map((product) => {
                     const serialCount = product.units.length;
-                    const low = product.stock <= product.min;
+                    const availableCount = getAvailableStock(product);
+                    const low = availableCount <= product.min;
                     const totalMeters = product.units
                       .filter((unit) => unit.originalMeters)
                       .reduce((sum, unit) => sum + unit.remainingMeters, 0);
@@ -1031,7 +1101,9 @@ export default function InventarioFibraTelmex() {
                         </div>
                         <div className="mt-4 flex items-end justify-between gap-3">
                           <div>
-                            <p className="text-xs text-slate-500">Stock disponible</p>
+                            <p className="text-xs text-slate-500">
+                              {product.type === 'serial' ? 'Unidades trazadas' : 'Stock disponible'}
+                            </p>
                             <p
                               className={
                                 'mt-1 text-2xl font-black ' + (low ? 'text-rose-300' : 'text-white')
@@ -1040,6 +1112,11 @@ export default function InventarioFibraTelmex() {
                               {product.stock}
                               {product.id === 'coil' ? ' bobinas' : ''}
                             </p>
+                            {product.type === 'serial' && (
+                              <p className="mt-1 text-xs text-slate-500">
+                                {availableCount} disponibles en almacén
+                              </p>
+                            )}
                           </div>
                           {low && <Badge tone="red">Stock crítico</Badge>}
                         </div>
@@ -1328,7 +1405,7 @@ export default function InventarioFibraTelmex() {
                       <AlertTriangle className="h-5 w-5 text-amber-300" />
                     </div>
                     {data.products
-                      .filter((product) => product.stock <= product.min)
+                      .filter((product) => getAvailableStock(product) <= product.min)
                       .map((product) => (
                         <div
                           key={product.id}
@@ -1338,7 +1415,7 @@ export default function InventarioFibraTelmex() {
                             <p className="text-sm font-bold text-white">{product.name}</p>
                             <p className="text-xs text-slate-500">{product.sku}</p>
                           </div>
-                          <Badge tone="red">{product.stock} disponibles</Badge>
+                          <Badge tone="red">{getAvailableStock(product)} disponibles</Badge>
                         </div>
                       ))}
                   </Panel>
@@ -1371,6 +1448,57 @@ export default function InventarioFibraTelmex() {
                   </Panel>
                 </div>
                 <Panel className="mt-4 p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-extrabold text-white">Solicitudes de instaladores</h2>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Vincula el surtido con la solicitud y genera su folio de entrega.
+                      </p>
+                    </div>
+                    <Badge tone="amber">
+                      {data.requests.filter((item) => item.status === 'Pendiente').length} pendientes
+                    </Badge>
+                  </div>
+                  {data.requests.length === 0 ? (
+                    <Empty
+                      title="No hay solicitudes pendientes"
+                      detail="Las solicitudes que envíen los instaladores aparecerán aquí."
+                    />
+                  ) : (
+                    <div className="space-y-2">
+                      {data.requests.map((item) => (
+                        <article
+                          key={item.id}
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-white">{item.product}</p>
+                            <p className="mt-1 text-xs text-slate-400">
+                              {item.installer} · {item.folio} · {item.quantity} solicitado(s)
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">{item.reason}</p>
+                            {item.deliveryFolio && (
+                              <p className="mt-1 font-mono text-xs text-cyan-300">
+                                Entrega {item.deliveryFolio}
+                              </p>
+                            )}
+                          </div>
+                          {item.status === 'Pendiente' ? (
+                            <Button
+                              onClick={() => setModal({ type: 'deliver', requestId: item.id })}
+                            >
+                              <Truck className="h-4 w-4" />
+                              Preparar entrega
+                            </Button>
+                          ) : (
+                            <Badge tone="green">{item.status}</Badge>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </Panel>
+                <Panel className="mt-4 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="font-extrabold text-white">Alta rápida de producto</h2>
@@ -1395,6 +1523,64 @@ export default function InventarioFibraTelmex() {
                   title="Mi material asignado"
                   description="Series exactas y metros disponibles para tus órdenes."
                 />
+                {pendingInstallerDeliveries.length > 0 && (
+                  <Panel className="mb-4 border-amber-500/20 p-4">
+                    <div className="mb-3 flex items-center gap-2">
+                      <Truck className="h-5 w-5 text-amber-300" />
+                      <div>
+                        <h2 className="font-bold text-white">Entregas por recibir</h2>
+                        <p className="text-xs text-slate-500">
+                          Revisa folio y material antes de confirmar el acuse.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      {pendingInstallerDeliveries.map((delivery) => (
+                        <article
+                          key={delivery.folio}
+                          className="rounded-xl border border-slate-800 bg-slate-950 p-3"
+                        >
+                          <p className="font-mono text-sm font-bold text-cyan-300">
+                            {delivery.folio}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-400">{delivery.items}</p>
+                          <p className="mt-1 text-[11px] text-amber-200">
+                            Confirma solo si recibiste físicamente las series listadas.
+                          </p>
+                          <Button
+                            className="mt-3 w-full sm:w-auto"
+                            onClick={() => {
+                              setData((current) => ({
+                                ...current,
+                                deliveries: current.deliveries.map((item) =>
+                                  item.folio === delivery.folio
+                                    ? {
+                                        ...item,
+                                        status: 'Recibida',
+                                        gps: 'No capturado en esta demo',
+                                      }
+                                    : item,
+                                ),
+                              }));
+                              addAudit({
+                                action: 'Acuse de entrega',
+                                folio: delivery.folio,
+                                serials: delivery.items
+                                  .split(',')
+                                  .map((item) => item.trim().split(' ')[0]),
+                                coordinates: 'Sin captura · demo',
+                              });
+                              toast('Acuse guardado en la muestra; ubicación real no capturada.');
+                            }}
+                          >
+                            <BadgeCheck className="h-4 w-4" />
+                            Confirmar recepción
+                          </Button>
+                        </article>
+                      ))}
+                    </div>
+                  </Panel>
+                )}
                 <div className="space-y-3">
                   {activeInstallerUnits.map((unit) => {
                     const coil = unit.originalMeters;
@@ -1411,7 +1597,17 @@ export default function InventarioFibraTelmex() {
                               {unit.productSku} · {unit.folio}
                             </p>
                           </div>
-                          <Badge tone="blue">Asignado</Badge>
+                          <Badge
+                            tone={
+                              unit.status === 'depleted'
+                                ? 'red'
+                                : unit.status === 'return_pending'
+                                  ? 'amber'
+                                  : 'blue'
+                            }
+                          >
+                            {STATUS_LABEL[unit.status]}
+                          </Badge>
                         </div>
                         {coil && (
                           <div className="mt-4">
@@ -1436,6 +1632,7 @@ export default function InventarioFibraTelmex() {
                             </div>
                             <div className="mt-3 flex flex-wrap gap-2">
                               <Button
+                                disabled={unit.remainingMeters <= 0 || unit.status === 'return_pending'}
                                 onClick={() => setModal({ type: 'consume', unitId: unit.id })}
                               >
                                 <ScissorsIcon />
@@ -1443,6 +1640,7 @@ export default function InventarioFibraTelmex() {
                               </Button>
                               <Button
                                 variant="secondary"
+                                disabled={unit.status === 'return_pending'}
                                 onClick={() => setModal({ type: 'returnCoil', unitId: unit.id })}
                               >
                                 <RotateCcw className="h-4 w-4" />
@@ -1574,6 +1772,13 @@ export default function InventarioFibraTelmex() {
         </div>
       </div>
 
+      {modal?.type === 'kpi' && (
+        <KpiDetailModal
+          metric={kpis.find((item) => item.key === modal.key)}
+          data={data}
+          onClose={closeModal}
+        />
+      )}
       {scannerOpen && (
         <ScannerModal
           onClose={() => setScannerOpen(false)}
@@ -1609,6 +1814,14 @@ export default function InventarioFibraTelmex() {
         <NewUserModal
           onClose={closeModal}
           onSave={(user) => {
+            if (
+              data.users.some(
+                (existing) => existing.email.toLowerCase() === user.email.trim().toLowerCase(),
+              )
+            ) {
+              toast('Ese correo ya está registrado en esta muestra.');
+              return;
+            }
             setData((current) => ({
               ...current,
               users: [
@@ -1628,6 +1841,14 @@ export default function InventarioFibraTelmex() {
           onClearScan={() => setStagedScan('')}
           onClose={closeModal}
           onSave={(product) => {
+            if (
+              data.products.some(
+                (existing) => existing.sku.toLowerCase() === product.sku.trim().toLowerCase(),
+              )
+            ) {
+              toast('Ese SKU ya existe en esta muestra.');
+              return;
+            }
             setData((current) => ({
               ...current,
               products: [...current.products, { id: 'p-' + Date.now(), units: [], ...product }],
@@ -1673,7 +1894,11 @@ export default function InventarioFibraTelmex() {
                 stock: current.stock + quantity,
               }));
             }
-            addAudit({ action: 'Entrada registrada', folio: product.sku });
+            addAudit({
+              action: 'Entrada registrada',
+              folio: product.sku,
+              serials: product.type === 'serial' ? serials : undefined,
+            });
             closeModal();
             toast('Entrada confirmada en la muestra.');
           }}
@@ -1682,11 +1907,19 @@ export default function InventarioFibraTelmex() {
       {modal?.type === 'deliver' && (
         <DeliverModal
           data={data}
+          request={data.requests.find((item) => item.id === modal.requestId)}
+          request={data.requests.find((item) => item.id === modal.requestId)}
           onClose={closeModal}
-          onDeliver={(installer, productId, selectedUnits, quantity) => {
+          onDeliver={(installer, productId, selectedUnits, quantity, requestId) => {
             const product = data.products.find((item) => item.id === productId);
             if (!product) return;
             const folio = 'DEL-2026-' + String(8500 + data.deliveries.length).padStart(4, '0');
+            const serials =
+              product.type === 'serial'
+                ? selectedUnits
+                    .map((id) => product.units.find((unit) => unit.id === id)?.serial)
+                    .filter(Boolean)
+                : [];
             if (product.type === 'serial') {
               updateProduct(productId, (current) => ({
                 ...current,
@@ -1711,9 +1944,7 @@ export default function InventarioFibraTelmex() {
                   warehouse: 'Almacén Central Cuernavaca',
                   items:
                     product.type === 'serial'
-                      ? selectedUnits
-                          .map((id) => product.units.find((unit) => unit.id === id)?.serial)
-                          .join(', ')
+                      ? serials.join(', ')
                       : quantity + ' × ' + product.name,
                   status: 'Pendiente de acuse',
                   gps: 'Pendiente de ubicación',
@@ -1722,8 +1953,24 @@ export default function InventarioFibraTelmex() {
                 },
                 ...current.deliveries,
               ],
+              requests: current.requests.map((item) => {
+                if (item.id !== requestId) return item;
+                const delivered = product.type === 'serial' ? selectedUnits.length : quantity;
+                const remaining = Math.max(0, item.quantity - delivered);
+                return {
+                  ...item,
+                  quantity: remaining,
+                  fulfilledQuantity: (item.fulfilledQuantity || 0) + delivered,
+                  status: remaining === 0 ? 'Atendida' : 'Pendiente',
+                  deliveryFolio: folio,
+                };
+              }),
             }));
-            addAudit({ action: 'Entrega de material', folio });
+            addAudit({
+              action: 'Entrega de material',
+              folio,
+              serials,
+            });
             closeModal();
             toast('Entrega confirmada en la muestra.');
           }}
@@ -1742,11 +1989,21 @@ export default function InventarioFibraTelmex() {
               ...current,
               units: current.units.map((unit) =>
                 unit.id === unitId
-                  ? { ...unit, remainingMeters: Math.max(0, unit.remainingMeters - amount), folio }
+                  ? {
+                      ...unit,
+                      remainingMeters: Math.max(0, unit.remainingMeters - amount),
+                      status: unit.remainingMeters - amount <= 0 ? 'depleted' : unit.status,
+                      folio,
+                    }
                   : unit,
               ),
             }));
-            addAudit({ action: 'Consumo de metros', folio });
+            addAudit({
+              action: 'Consumo de metros',
+              folio,
+              serial: product.units.find((unit) => unit.id === unitId)?.serial,
+              meters: amount,
+            });
             closeModal();
             toast('Consumo descontado en la muestra.');
           }}
@@ -1757,21 +2014,41 @@ export default function InventarioFibraTelmex() {
           unit={activeInstallerUnits.find((item) => item.id === modal.unitId)}
           onClose={closeModal}
           onSave={(unit, condition) => {
+            const folio =
+              'RET-2026-' + String(40 + data.returns.length).padStart(4, '0');
             setData((current) => ({
               ...current,
               returns: [
                 {
-                  folio: 'RET-2026-' + String(40 + current.returns.length).padStart(4, '0'),
+                  folio,
                   serial: unit.serial,
                   installer: 'Luis Hernández',
                   remaining: unit.remainingMeters,
                   original: unit.originalMeters,
-                  condition: condition,
+                  condition,
                 },
                 ...current.returns,
               ],
             }));
-            addAudit({ action: 'Solicitud de devolución', folio: unit.serial });
+            const product = data.products.find((item) =>
+              item.units.some((entry) => entry.id === unit.id),
+            );
+            if (product)
+              updateProduct(product.id, (current) => ({
+                ...current,
+                units: current.units.map((entry) =>
+                  entry.id === unit.id
+                    ? { ...entry, status: 'return_pending', folio }
+                    : entry,
+                ),
+              }));
+            addAudit({
+              action: 'Solicitud de devolución',
+              folio,
+              serial: unit.serial,
+              metersRemaining: unit.remainingMeters,
+              condition,
+            });
             closeModal();
             toast('Solicitud enviada; almacén debe verificar físicamente.');
           }}
@@ -1804,7 +2081,12 @@ export default function InventarioFibraTelmex() {
               ...current,
               returns: current.returns.filter((item) => item.folio !== returnItem.folio),
             }));
-            addAudit({ action: 'Devolución verificada', folio: returnItem.folio });
+            addAudit({
+              action: 'Devolución verificada',
+              folio: returnItem.folio,
+              serial: returnItem.serial,
+              metersRemaining: returnItem.remaining,
+            });
             closeModal();
             toast('Devolución verificada en la muestra.');
           }}
@@ -1812,6 +2094,7 @@ export default function InventarioFibraTelmex() {
       )}
       {modal?.type === 'completeInstall' && (
         <CompleteInstallModal
+          key={modal.folio}
           data={data}
           folio={modal.folio}
           onClose={closeModal}
@@ -1829,13 +2112,13 @@ export default function InventarioFibraTelmex() {
               products: current.products.map((product) => ({
                 ...product,
                 units: product.units.map((unit) =>
-                  selectedSerials.includes(unit.serial)
+                  selectedSerials.includes(unit.serial) && !unit.originalMeters
                     ? { ...unit, status: 'installed', folio, holder: 'Luis Hernández' }
                     : unit,
                 ),
               })),
             }));
-            addAudit({ action: 'Instalación completada', folio });
+            addAudit({ action: 'Instalación completada', folio, serials: selectedSerials });
             closeModal();
             toast('Instalación marcada como realizada.');
           }}
@@ -1850,6 +2133,121 @@ export default function InventarioFibraTelmex() {
         </div>
       )}
     </div>
+  );
+}
+
+function KpiDetailModal({ metric, data, onClose }) {
+  if (!metric) return null;
+  const now = new Date();
+  const inCurrentMonth = (entry) => {
+    const date = new Date(entry.createdAt);
+    return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth();
+  };
+  const products = data.products;
+  let rows = [];
+  const note = 'Datos locales de muestra. En producción el desglose debe consultarse desde el inventario real.';
+
+  if (metric.key === 'products') {
+    rows = products.map((product) => ({
+      title: product.name,
+      detail: product.sku + ' · ' + product.category + ' · ' + traceabilityLabel(product.type),
+      value:
+        product.type === 'serial'
+          ? getAvailableStock(product) + ' en almacén / ' + product.stock + ' trazadas'
+          : product.stock.toLocaleString('es-MX') + ' disponibles',
+      tone: getAvailableStock(product) <= product.min ? 'red' : 'blue',
+    }));
+  } else if (metric.key === 'stock') {
+    rows = products.map((product) => {
+      const counts = product.units.reduce((totals, unit) => {
+        totals[unit.status] = (totals[unit.status] || 0) + 1;
+        return totals;
+      }, {});
+      const breakdown =
+        product.type === 'serial'
+          ? [
+              (counts.warehouse || 0) + ' en almacén',
+              (counts.assigned || 0) + ' asignadas',
+              (counts.installed || 0) + ' instaladas',
+              (counts.damaged || 0) + ' dañadas',
+              (counts.partial || 0) + ' parciales',
+              (counts.depleted || 0) + ' agotadas',
+            ]
+              .filter((part) => !part.startsWith('0 '))
+              .join(' · ')
+          : traceabilityLabel(product.type) + ' · mínimo ' + product.min;
+      return {
+        title: product.name,
+        detail:
+          product.sku +
+          ' · ' +
+          getAvailableStock(product) +
+          ' disponibles en almacén · ' +
+          breakdown,
+        value: product.stock.toLocaleString('es-MX') + ' totales',
+        tone: getAvailableStock(product) <= product.min ? 'red' : 'blue',
+      };
+    });
+  } else if (metric.key === 'lowStock') {
+    rows = products
+      .filter((product) => getAvailableStock(product) <= product.min)
+      .map((product) => ({
+        title: product.name,
+        detail: product.sku + ' · mínimo ' + product.min + ' · faltan ' + Math.max(0, product.min - getAvailableStock(product)) + ' para el mínimo',
+        value: getAvailableStock(product).toLocaleString('es-MX') + ' disponibles',
+        tone: 'red',
+      }));
+  } else if (metric.key === 'deliveries') {
+    rows = data.deliveries
+      .filter(inCurrentMonth)
+      .map((delivery) => ({
+        title: delivery.folio + ' · ' + delivery.installer,
+        detail: delivery.items + ' · ' + timestamp(delivery.createdAt),
+        value: delivery.spoofed ? 'Alerta GPS' : delivery.status,
+        tone: delivery.spoofed ? 'red' : 'green',
+      }));
+  } else if (metric.key === 'returns') {
+    rows = data.returns.map((item) => ({
+      title: item.serial + ' · ' + item.folio,
+      detail: item.installer + ' · ' + item.remaining + ' m / ' + item.original + ' m · ' + item.condition,
+      value: 'Verificación pendiente',
+      tone: 'amber',
+    }));
+  } else if (metric.key === 'security') {
+    rows = data.audit
+      .filter((event) => event.spoofed)
+      .map((event) => ({
+        title: event.action + ' · ' + event.folio,
+        detail: event.user + ' · ' + event.device + ' · ' + event.coordinates + ' · ' + timestamp(event.at),
+        value: 'GPS simulado',
+        tone: 'red',
+      }));
+  }
+
+  return (
+    <Modal title={metric.label} subtitle={metric.value + ' · desglose de la muestra'} onClose={onClose}>
+      <p className="mb-3 text-xs text-slate-500">{note}</p>
+      {rows.length === 0 ? (
+        <Empty title="Sin registros para mostrar" detail="No hay elementos con este estado en la muestra actual." />
+      ) : (
+        <div className="max-h-[60dvh] space-y-2 overflow-y-auto">
+          {rows.map((row) => (
+            <article key={row.title} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3">
+              <div className="min-w-0 flex-1">
+                <h3 className="font-bold text-white">{row.title}</h3>
+                <p className="mt-1 break-words text-xs text-slate-400">{row.detail}</p>
+              </div>
+              <Badge tone={row.tone}>{row.value}</Badge>
+            </article>
+          ))}
+        </div>
+      )}
+      {metric.key === 'deliveries' && rows.length < Number(metric.value) && (
+        <p className="mt-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-200">
+          Solo se cuentan los folios existentes en esta demo; no se inventan movimientos históricos.
+        </p>
+      )}
+    </Modal>
   );
 }
 
@@ -1916,29 +2314,49 @@ function SeriesModal({ product, onClose, onLife }) {
             type="button"
             key={unit.id}
             onClick={() => onLife(unit.id)}
-            className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3 text-left hover:border-cyan-500/40"
+            className="flex w-full flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3 text-left hover:border-cyan-500/40"
           >
-            <div className="min-w-0">
-              <p className="truncate font-mono text-sm font-bold text-cyan-300">{unit.serial}</p>
-              <p className="mt-1 truncate text-xs text-slate-500">
-                {unit.holder || 'Sin asignar'}
-                {unit.folio ? ' · ' + unit.folio : ''}
-                {unit.remainingMeters != null ? ' · ' + unit.remainingMeters + ' m restantes' : ''}
-              </p>
+            <div className="flex w-full items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-mono text-sm font-bold text-cyan-300">{unit.serial}</p>
+                <p className="mt-1 truncate text-xs text-slate-500">
+                  {unit.holder || 'Sin asignar'}
+                  {unit.folio ? ' · ' + unit.folio : ''}
+                  {unit.remainingMeters != null ? ' · ' + unit.remainingMeters + ' m restantes' : ''}
+                </p>
+              </div>
+              <Badge
+                tone={
+                  unit.status === 'warehouse'
+                    ? 'green'
+                    : unit.status === 'damaged'
+                      ? 'red'
+                      : unit.status === 'partial' || unit.status === 'return_pending'
+                        ? 'amber'
+                        : unit.status === 'depleted'
+                          ? 'red'
+                          : 'blue'
+                }
+              >
+                {STATUS_LABEL[unit.status]}
+              </Badge>
             </div>
-            <Badge
-              tone={
-                unit.status === 'warehouse'
-                  ? 'green'
-                  : unit.status === 'damaged'
-                    ? 'red'
-                    : unit.status === 'partial'
-                      ? 'amber'
-                      : 'blue'
-              }
-            >
-              {STATUS_LABEL[unit.status]}
-            </Badge>
+            {unit.originalMeters != null && (
+              <div className="w-full">
+                <div className="mb-1 flex justify-between text-[11px]">
+                  <span className="text-slate-500">Metros restantes</span>
+                  <span className={'font-mono font-bold ' + meterTone(unit.remainingMeters, unit.originalMeters)}>
+                    {unit.remainingMeters} / {unit.originalMeters} m
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className={'h-full rounded-full ' + meterBarTone(unit.remainingMeters, unit.originalMeters)}
+                    style={{ width: Math.max(0, Math.min(100, (unit.remainingMeters / unit.originalMeters) * 100)) + '%' }}
+                  />
+                </div>
+              </div>
+            )}
           </button>
         ))}
       </div>
@@ -1952,6 +2370,18 @@ function SeriesModal({ product, onClose, onLife }) {
 function LifeModal({ product, unitId, data, onClose }) {
   const unit = product?.units.find((item) => item.id === unitId);
   if (!unit) return null;
+  const relatedDeliveries = data.deliveries.filter((delivery) =>
+    delivery.items
+      .split(',')
+      .some((item) => item.trim().startsWith(unit.serial)),
+  );
+  const relatedAudit = data.audit.filter(
+    (event) => event.serial === unit.serial || event.serials?.includes(unit.serial),
+  );
+  const relatedInstallations = data.installations.filter(
+    (installation) =>
+      installation.status === 'Realizada' && installation.serials.includes(unit.serial),
+  );
   const events = [
     {
       at: unit.receivedAt || '2026-12-18T10:24:00-06:00',
@@ -1960,24 +2390,72 @@ function LifeModal({ product, unitId, data, onClose }) {
       icon: ArrowDownToLine,
       tone: 'text-emerald-300',
     },
-    ...(unit.folio
+    ...relatedDeliveries.map((delivery) => ({
+      at: delivery.createdAt,
+      title: 'Entrega a instalador',
+      detail:
+        delivery.folio +
+        ' · ' +
+        delivery.installer +
+        ' · ' +
+        delivery.warehouse +
+        ' · ' +
+        delivery.gps,
+      icon: Truck,
+      tone: delivery.spoofed ? 'text-rose-300' : 'text-cyan-300',
+    })),
+    ...relatedAudit.map((event) => ({
+      at: event.at,
+      title: event.action,
+      detail: [
+        event.folio,
+        event.user,
+        event.meters ? event.meters + ' m consumidos' : '',
+        event.metersRemaining != null ? event.metersRemaining + ' m verificados' : '',
+        event.condition || '',
+        event.device || '',
+        event.coordinates || '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      icon: event.action.toLowerCase().includes('consumo')
+        ? Activity
+        : event.action.toLowerCase().includes('devolución')
+          ? RotateCcw
+          : Check,
+      tone: event.spoofed ? 'text-rose-300' : 'text-emerald-300',
+    })),
+    ...relatedInstallations.map((installation) => ({
+      at: installation.completedAt || new Date().toISOString(),
+      title: 'Instalación completada',
+      detail: installation.folio + ' · ' + installation.customer,
+      icon: BadgeCheck,
+      tone: 'text-emerald-300',
+    })),
+    ...(unit.status === 'installed' &&
+    unit.folio &&
+    !relatedInstallations.some((installation) => installation.folio === unit.folio)
       ? [
           {
-            at: '2026-12-22T15:35:00-06:00',
-            title: unit.status === 'installed' ? 'Instalación registrada' : 'Entrega a instalador',
+            at: unit.receivedAt || '2026-12-23T11:18:00-06:00',
+            title: 'Instalación registrada',
             detail: unit.folio + ' · ' + (unit.holder || 'Responsable registrado'),
-            icon: Truck,
-            tone: 'text-cyan-300',
+            icon: BadgeCheck,
+            tone: 'text-emerald-300',
           },
         ]
       : []),
-    {
-      at: '2026-12-23T11:18:03-06:00',
-      title: 'Validación GPS',
-      detail: unit.gps || 'Validación correcta',
-      icon: MapPin,
-      tone: unit.gps?.includes('simulado') ? 'text-rose-300' : 'text-emerald-300',
-    },
+    ...(unit.gps?.includes('simulado')
+      ? [
+          {
+            at: relatedDeliveries[0]?.createdAt || unit.receivedAt,
+            title: 'Alerta de ubicación',
+            detail: unit.gps,
+            icon: MapPin,
+            tone: 'text-rose-300',
+          },
+        ]
+      : []),
   ].sort((first, second) => new Date(first.at) - new Date(second.at));
   return (
     <Modal title="Hoja de vida" subtitle={unit.serial + ' · ' + product.name} onClose={onClose}>
@@ -2093,7 +2571,7 @@ function ScannerModal({ onClose, onStage }) {
         ))}
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <Button variant="secondary" onClick={() => simulate('ZTEG123456728')}>
+        <Button variant="secondary" onClick={() => simulate('ZTEG123456729')}>
           <Package className="h-4 w-4" />
           Simular ONT
         </Button>
@@ -2135,6 +2613,7 @@ function ScannerModal({ onClose, onStage }) {
 function NewUserModal({ onClose, onSave }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [location, setLocation] = useState('');
   const [role, setRole] = useState('installer');
   return (
     <Modal
@@ -2145,7 +2624,7 @@ function NewUserModal({ onClose, onSave }) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          onSave({ name, email, role });
+          onSave({ name, email, role, location });
         }}
         className="space-y-3"
       >
@@ -2165,6 +2644,16 @@ function NewUserModal({ onClose, onSave }) {
             type="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
+            className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5"
+          />
+        </label>
+        <label className="block text-sm text-slate-300">
+          Zona o almacén asignado
+          <input
+            required
+            value={location}
+            onChange={(event) => setLocation(event.target.value)}
+            placeholder="Cuernavaca Centro"
             className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5"
           />
         </label>
@@ -2209,7 +2698,14 @@ function NewProductModal({ stagedScan, onClearScan, onClose, onSave }) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          onSave({ sku, name, category, type, stock: Number(stock), min: Number(minimum) });
+          onSave({
+            sku,
+            name,
+            category,
+            type,
+            stock: type === 'serial' ? 0 : Number(stock),
+            min: Number(minimum),
+          });
           if (stagedScan) onClearScan();
         }}
         className="grid gap-3 sm:grid-cols-2"
@@ -2256,16 +2752,22 @@ function NewProductModal({ stagedScan, onClearScan, onClose, onSave }) {
             <option value="general">General</option>
           </select>
         </label>
-        <label className="text-sm text-slate-300">
-          Stock inicial
-          <input
-            type="number"
-            min="0"
-            value={stock}
-            onChange={(event) => setStock(event.target.value)}
-            className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5"
-          />
-        </label>
+        {type === 'serial' ? (
+          <p className="rounded-xl border border-cyan-500/15 bg-cyan-500/5 p-3 text-xs text-cyan-200">
+            Los productos serializados inician en 0. Registra cada serie desde “Recibir en almacén”.
+          </p>
+        ) : (
+          <label className="text-sm text-slate-300">
+            Stock inicial
+            <input
+              type="number"
+              min="0"
+              value={stock}
+              onChange={(event) => setStock(event.target.value)}
+              className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5"
+            />
+          </label>
+        )}
         <label className="text-sm text-slate-300">
           Punto de reposición
           <input
@@ -2408,14 +2910,20 @@ function ReceiveModal({ data, stagedScan, onClearScan, onClose, onReceive }) {
   );
 }
 
-function DeliverModal({ data, onClose, onDeliver }) {
+function DeliverModal({ data, request, onClose, onDeliver }) {
   const installers = ['Luis Hernández', 'Ana Torres', 'Jorge Ramírez'];
-  const [installer, setInstaller] = useState(installers[0]);
-  const [productId, setProductId] = useState(data.products[0].id);
+  const requestedProduct = data.products.find((item) => item.sku === request?.sku);
+  const [installer, setInstaller] = useState(request?.installer || installers[0]);
+  const [productId, setProductId] = useState(requestedProduct?.id || data.products[0].id);
   const [selectedUnits, setSelectedUnits] = useState([]);
-  const [quantity, setQuantity] = useState('1');
+  const [quantity, setQuantity] = useState(String(request?.quantity || 1));
   const product = data.products.find((item) => item.id === productId);
-  const available = product?.units.filter((unit) => unit.status === 'warehouse') || [];
+  const available =
+    product?.units.filter(
+      (unit) =>
+        unit.status === 'warehouse' ||
+        (unit.status === 'partial' && unit.holder === 'Almacén Central Cuernavaca'),
+    ) || [];
   return (
     <Modal
       title="Entregar a instalador"
@@ -2457,6 +2965,7 @@ function DeliverModal({ data, onClose, onDeliver }) {
         <div className="mt-4">
           <p className="mb-2 text-xs text-slate-500">
             {selectedUnits.length} serie(s) seleccionadas · solo unidades disponibles
+            {request ? ' · solicitud pendiente: ' + request.quantity : ''}
           </p>
           <div className="max-h-56 space-y-2 overflow-y-auto">
             {available.map((unit) => (
@@ -2493,7 +3002,9 @@ function DeliverModal({ data, onClose, onDeliver }) {
           <input
             type="number"
             min="1"
+            max={product?.stock}
             value={quantity}
+            readOnly={Boolean(request)}
             onChange={(event) => setQuantity(event.target.value)}
             className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5"
           />
@@ -2504,8 +3015,12 @@ function DeliverModal({ data, onClose, onDeliver }) {
           Cancelar
         </Button>
         <Button
-          disabled={product?.type === 'serial' ? selectedUnits.length === 0 : Number(quantity) < 1}
-          onClick={() => onDeliver(installer, productId, selectedUnits, Number(quantity))}
+          disabled={
+            product?.type === 'serial'
+              ? selectedUnits.length === 0 || (request && selectedUnits.length > request.quantity)
+              : Number(quantity) < 1 || Number(quantity) > (product?.stock || 0)
+          }
+          onClick={() => onDeliver(installer, productId, selectedUnits, Number(quantity), request?.id)}
         >
           <Truck className="h-4 w-4" />
           Confirmar entrega
@@ -2618,9 +3133,13 @@ function ReturnCoilModal({ unit, onClose, onSave }) {
 }
 
 function VerifyReturnModal({ data, folio, onClose, onVerify }) {
-  const [checked, setChecked] = useState(false);
   const item = data.returns.find((entry) => entry.folio === folio);
+  const [checked, setChecked] = useState(false);
+  const [meters, setMeters] = useState(String(item?.remaining ?? 0));
   if (!item) return null;
+  const verifiedMeters = Number(meters);
+  const validMeters =
+    Number.isFinite(verifiedMeters) && verifiedMeters >= 0 && verifiedMeters <= item.original;
   return (
     <Modal
       title="Verificar devolución"
@@ -2636,6 +3155,23 @@ function VerifyReturnModal({ data, folio, onClose, onVerify }) {
           {item.remaining} m / {item.original} m
         </p>
       </div>
+      <label className="mt-4 block text-sm text-slate-300">
+        Metros medidos físicamente
+        <input
+          type="number"
+          min="0"
+          max={item.original}
+          step="0.1"
+          value={meters}
+          onChange={(event) => setMeters(event.target.value)}
+          className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 font-mono"
+        />
+      </label>
+      {!validMeters && (
+        <p className="mt-2 text-xs font-semibold text-rose-300">
+          El saldo debe estar entre 0 y {item.original} metros.
+        </p>
+      )}
       <label className="mt-4 flex items-start gap-3 text-sm text-slate-300">
         <input
           type="checkbox"
@@ -2643,13 +3179,16 @@ function VerifyReturnModal({ data, folio, onClose, onVerify }) {
           onChange={(event) => setChecked(event.target.checked)}
           className="mt-0.5 h-4 w-4 accent-emerald-400"
         />
-        <span>Verifiqué físicamente la bobina y confirmo el saldo indicado.</span>
+        <span>Verifiqué físicamente la bobina y confirmo los metros medidos.</span>
       </label>
       <div className="mt-5 flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
           Cancelar
         </Button>
-        <Button disabled={!checked} onClick={() => onVerify(item)}>
+        <Button
+          disabled={!checked || !validMeters}
+          onClick={() => onVerify({ ...item, remaining: verifiedMeters })}
+        >
           <BadgeCheck className="h-4 w-4" />
           Registrar devolución
         </Button>
@@ -2660,7 +3199,14 @@ function VerifyReturnModal({ data, folio, onClose, onVerify }) {
 
 function CompleteInstallModal({ data, folio, onClose, onComplete }) {
   const order = data.installations.find((item) => item.folio === folio);
-  const [selected, setSelected] = useState(order?.serials || []);
+  const equipmentSerials =
+    order?.serials.filter((serial) => {
+      const product = data.products.find((item) =>
+        item.units.some((unit) => unit.serial === serial),
+      );
+      return !product?.units.find((unit) => unit.serial === serial)?.originalMeters;
+    }) || [];
+  const [selected, setSelected] = useState(equipmentSerials);
   if (!order) return null;
   return (
     <Modal
@@ -2669,11 +3215,10 @@ function CompleteInstallModal({ data, folio, onClose, onComplete }) {
       onClose={onClose}
     >
       <p className="mb-3 text-sm text-slate-400">
-        Selecciona los materiales utilizados. Las series elegidas quedarán instaladas en esta
-        muestra.
+        Marca los equipos instalados. Las bobinas son consumibles: registra sus metros en “Mi material”; no se marcarán como instaladas.
       </p>
       <div className="space-y-2">
-        {order.serials.map((serial) => (
+        {equipmentSerials.map((serial) => (
           <label
             key={serial}
             className="flex min-h-11 items-center gap-3 rounded-xl border border-slate-800 bg-slate-950 px-3"
@@ -2698,7 +3243,7 @@ function CompleteInstallModal({ data, folio, onClose, onComplete }) {
         <Button variant="ghost" onClick={onClose}>
           Cancelar
         </Button>
-        <Button disabled={selected.length === 0} onClick={() => onComplete(folio, selected)}>
+        <Button onClick={() => onComplete(folio, selected)}>
           <Check className="h-4 w-4" />
           Confirmar instalación
         </Button>
