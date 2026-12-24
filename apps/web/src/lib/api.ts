@@ -16,8 +16,9 @@ export async function apiRequest<T>(
     },
   });
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { message?: string[] } | null;
-    throw new Error(body?.message?.[0] ?? `Error ${res.status}`);
+    const body = (await res.json().catch(() => null)) as { message?: string | string[] } | null;
+    const message = Array.isArray(body?.message) ? body.message[0] : body?.message;
+    throw new Error(message ?? `Error ${res.status}`);
   }
   return res.json() as Promise<T>;
 }
