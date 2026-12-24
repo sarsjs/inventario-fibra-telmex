@@ -60,6 +60,16 @@ export function apiCreateUser(
   });
 }
 
+export function apiReissueInvitation(
+  token: string,
+  id: string,
+): Promise<{ user: UserProfile; invitationToken: string }> {
+  return apiRequest(`/v1/users/${id}/invitation`, token, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
 export function apiUpdateUser(
   token: string,
   id: string,

@@ -102,6 +102,54 @@ export class UsersService {
   }
 
   /**
+   * Replaces every unused invitation for a pending user with a fresh one-time token.
+   * The plaintext token is returned once and is never stored in the database.
+   */
+  async reissueInvitation(
+    id: string,
+    actor: AuthUser,
+  ): Promise<{ user: UserProfile; invitationToken: string }> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Serialize reissues for this user so concurrent clicks cannot leave two valid tokens.
+      await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${id})::bigint)`);
+
+      const user = await tx.user.findUnique({ where: { id } });
+      if (!user) throw new NotFoundException('User not found');
+      if (user.status !== 'invited' || user.firebaseUid) {
+        throw new ConflictException('Only pending users can receive a new invitation');
+      }
+
+      const invitationToken = this.invitations.generateToken();
+      await tx.invitation.updateMany({
+        where: { email: user.email, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      await tx.invitation.create({
+        data: {
+          email: user.email,
+          role: user.role,
+          tokenHash: this.invitations.hashToken(invitationToken),
+          createdById: actor.id,
+          expiresAt: this.invitations.expiresAt(),
+        },
+      });
+
+      return { user, invitationToken };
+    });
+
+    await this.audit.record({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: 'users.invitation.reissued',
+      targetType: 'user',
+      targetId: result.user.id,
+      detail: { email: result.user.email, role: result.user.role },
+    });
+
+    return { user: toProfile(result.user), invitationToken: result.invitationToken };
+  }
+
+  /**
    * Updates name/role/status. Changing an administrator's role or status runs
    * a "keep at least one active administrator" check inside a serialized
    * critical section (PostgreSQL advisory lock + transaction), so concurrent

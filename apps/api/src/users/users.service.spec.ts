@@ -8,8 +8,8 @@ import { UsersService } from './users.service';
 
 function makePrisma() {
   const tx = {
-    user: { create: vi.fn(), count: vi.fn(), update: vi.fn() },
-    invitation: { create: vi.fn() },
+    user: { create: vi.fn(), count: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
+    invitation: { create: vi.fn(), updateMany: vi.fn() },
     $queryRaw: vi.fn(),
   };
   const prisma = {
@@ -55,6 +55,38 @@ describe('UsersService', () => {
     expect(result.user.status).toBe('invited');
     expect(result.invitationToken).toMatch(/^[0-9a-f]{64}$/);
     expect(tx.invitation.create).toHaveBeenCalled();
+  });
+
+  it('reissues a pending invitation and invalidates the previous token', async () => {
+    const { prisma, tx } = makePrisma();
+    (tx.user.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: 'u1',
+      firebaseUid: null,
+      email: 'nuevo@tel.com',
+      name: 'Nuevo',
+      role: 'installer',
+      status: 'invited',
+      lastLoginAt: null,
+      createdAt: new Date(),
+    });
+    (tx.invitation.updateMany as ReturnType<typeof vi.fn>).mockResolvedValue({ count: 1 });
+    (tx.invitation.create as ReturnType<typeof vi.fn>).mockResolvedValue({});
+
+    const audit = { record: vi.fn() } as unknown as AuditService;
+    const service = new UsersService(prisma, audit, new InvitationsService());
+    const result = await service.reissueInvitation('u1', ADMIN_ACTOR);
+
+    expect(result.user.status).toBe('invited');
+    expect(result.invitationToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(tx.$queryRaw).toHaveBeenCalled();
+    expect(tx.invitation.updateMany).toHaveBeenCalledWith({
+      where: { email: 'nuevo@tel.com', usedAt: null },
+      data: { usedAt: expect.any(Date) },
+    });
+    expect(tx.invitation.create).toHaveBeenCalled();
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'users.invitation.reissued', targetId: 'u1' }),
+    );
   });
 
   it('rejects creating a duplicate email', async () => {

@@ -29,6 +29,11 @@ export class UsersController {
     return this.usersService.create(dto, actor);
   }
 
+  @Post(':id/invitation')
+  reissueInvitation(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    return this.usersService.reissueInvitation(id, actor);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.usersService.findByIdOrThrow(id);

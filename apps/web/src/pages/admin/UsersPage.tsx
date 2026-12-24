@@ -1,7 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
-import { apiActivateUser, apiCreateUser, apiDeactivateUser, apiListUsers } from '../../lib/api';
+import {
+  apiActivateUser,
+  apiCreateUser,
+  apiDeactivateUser,
+  apiListUsers,
+  apiReissueInvitation,
+} from '../../lib/api';
 import { roleLabel } from '../../layout/NavItems';
 import type { Role, UserProfile } from '../../lib/types';
 
@@ -32,6 +38,16 @@ export function UsersPage() {
       setLastInvitation(data.invitationToken);
       setEmail('');
       setName('');
+      void queryClient.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: (e) => setError((e as Error).message),
+  });
+
+  const reissue = useMutation({
+    mutationFn: (user: UserProfile) => apiReissueInvitation(token!, user.id),
+    onSuccess: (data) => {
+      setError(null);
+      setLastInvitation(data.invitationToken);
       void queryClient.invalidateQueries({ queryKey: ['users'] });
     },
     onError: (e) => setError((e as Error).message),
@@ -133,13 +149,32 @@ export function UsersPage() {
                 </td>
                 <td className="px-4 py-2">
                   {u.status !== 'disabled' ? (
-                    <button
-                      type="button"
-                      onClick={() => toggleStatus.mutate(u)}
-                      className="rounded-md bg-red-600/80 px-2 py-1 text-xs text-white hover:bg-red-600"
-                    >
-                      Desactivar
-                    </button>
+                    <>
+                      {u.status === 'invited' && !u.firebaseUid && (
+                        <button
+                          type="button"
+                          disabled={reissue.isPending}
+                          onClick={() => {
+                            if (
+                              window.confirm('Esto invalidará el código anterior. ¿Generar otro?')
+                            ) {
+                              setError(null);
+                              reissue.mutate(u);
+                            }
+                          }}
+                          className="mr-2 rounded-md bg-amber-600/80 px-2 py-1 text-xs text-white hover:bg-amber-600 disabled:opacity-50"
+                        >
+                          {reissue.isPending ? 'Generando…' : 'Nuevo código'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => toggleStatus.mutate(u)}
+                        className="rounded-md bg-red-600/80 px-2 py-1 text-xs text-white hover:bg-red-600"
+                      >
+                        Desactivar
+                      </button>
+                    </>
                   ) : (
                     <button
                       type="button"
