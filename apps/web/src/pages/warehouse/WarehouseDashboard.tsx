@@ -93,7 +93,7 @@ export function WarehouseDashboard() {
   });
   const products = useQuery({
     queryKey: ['products'],
-    queryFn: () => apiRequest<Product[]>('/v1/products', token!),
+    queryFn: () => apiRequest<{ data: Product[]; total: number }>('/v1/products', token!),
     enabled: Boolean(token),
   });
   const serials = useQuery({
@@ -115,7 +115,7 @@ export function WarehouseDashboard() {
     queryFn: () => apiRequest<ReturnRequest[]>('/v1/returns', token!),
     enabled: Boolean(token),
   });
-  const product = (products.data || []).find((item) => item.id === productId);
+  const product = (products.data?.data || []).find((item) => item.id === productId);
   const issue = useMutation({
     mutationFn: () =>
       apiRequest('/v1/assignments', token!, {
@@ -218,7 +218,7 @@ export function WarehouseDashboard() {
             className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
           >
             <option value="">Selecciona producto</option>
-            {(products.data || [])
+            {(products.data?.data || [])
               .filter((item) => item.active)
               .map((item) => (
                 <option key={item.id} value={item.id}>

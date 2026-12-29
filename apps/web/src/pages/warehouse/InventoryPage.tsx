@@ -54,7 +54,7 @@ export function InventoryPage() {
   const qc = useQueryClient();
   const products = useQuery({
     queryKey: ['products'],
-    queryFn: () => apiRequest<ProductOption[]>('/v1/products', token!),
+    queryFn: () => apiRequest<{ data: ProductOption[]; total: number }>('/v1/products', token!),
     enabled: Boolean(token),
   });
   const warehouses = useQuery({
@@ -62,7 +62,7 @@ export function InventoryPage() {
     queryFn: () => apiRequest<WarehouseOption[]>('/v1/warehouses', token!),
     enabled: Boolean(token),
   });
-  const chosenProduct = products.data?.find((item) => item.id === productId);
+  const chosenProduct = products.data?.data?.find((item) => item.id === productId);
   const updateStock = useMutation({
     mutationFn: () =>
       apiRequest('/v1/stock/entry', token!, {
@@ -166,7 +166,7 @@ export function InventoryPage() {
             className="w-full rounded-lg border border-slate-700 bg-slate-800 p-2 text-white"
           >
             <option value="">Selecciona producto</option>
-            {(products.data ?? [])
+            {(products.data?.data ?? [])
               .filter((item) => item.active)
               .map((item) => (
                 <option key={item.id} value={item.id}>

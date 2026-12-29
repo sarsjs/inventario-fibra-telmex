@@ -271,7 +271,7 @@ export function InstallerDashboard() {
                 {!line.serialNumber && (
                   <div className="mt-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                      <span className="text-slate-400">Metros disponibles</span>
+                      <span className="text-slate-400">Disponible</span>
                       <span
                         className={
                           remainingPercent < 20
@@ -324,7 +324,7 @@ export function InstallerDashboard() {
                 {remaining > 0 && assignment.status === 'open' && (
                   <div className="mt-4 space-y-3 border-t border-slate-800 pt-4">
                     <label className="block max-w-xs space-y-1 text-sm text-slate-300">
-                      {line.serialNumber ? 'Unidades a reportar' : 'Metros a reportar'}
+                      {line.serialNumber ? 'Unidades a reportar' : 'A reportar'}
                       <input
                         type="number"
                         min={line.serialNumber ? 1 : 0.001}

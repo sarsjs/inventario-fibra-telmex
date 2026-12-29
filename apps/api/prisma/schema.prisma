@@ -123,11 +123,15 @@ model Category {
 model Product {
   id            String   @id @default(uuid())
   sku           String   @unique
+  barcode       String?  @unique
+  qrContent     String?  @unique
   name          String
   description   String?
   categoryId    String   @map("category_id")
   category      Category @relation(fields: [categoryId], references: [id])
   requiresSerial Boolean @default(false) @map("requires_serial")
+  unit          String?
+  minStock      Decimal?  @default(0)
   active        Boolean  @default(true)
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")

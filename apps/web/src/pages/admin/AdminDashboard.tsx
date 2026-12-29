@@ -46,7 +46,7 @@ export function AdminDashboard() {
   });
   const products = useQuery({
     queryKey: ['products'],
-    queryFn: () => apiRequest<Product[]>('/v1/products', token!),
+    queryFn: () => apiRequest<{ data: Product[]; total: number }>('/v1/products', token!),
     enabled: Boolean(token),
   });
   const stock = useQuery({
@@ -94,7 +94,7 @@ export function AdminDashboard() {
 
       <section aria-label="Resumen" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric label="Usuarios activos" value={activeUsers} note="Con acceso habilitado" />
-        <Metric label="Productos" value={products.data?.length ?? 0} note="En el catálogo" />
+        <Metric label="Productos" value={products.data?.data?.length ?? 0} note="En el catálogo" />
         <Metric
           label="Registros de stock"
           value={stock.data?.length ?? 0}

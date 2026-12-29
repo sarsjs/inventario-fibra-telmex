@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Param, Body } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Param, Body, Query } from '@nestjs/common';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ProductsService } from './products.service';
@@ -10,8 +10,26 @@ export class ProductsController {
 
   @Get()
   @Roles('administrator', 'warehouse_manager')
-  findAll() {
-    return this.productsService.findAll();
+  findAll(
+    @Query('search') search?: string,
+    @Query('sku') sku?: string,
+    @Query('barcode') barcode?: string,
+    @Query('qrContent') qrContent?: string,
+    @Query('categoryId') categoryId?: string,
+    @Query('active') active?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const activeBool = active === 'true' || active === '1' || active === 'yes';
+    return this.productsService.findAll(
+      search,
+      barcode,
+      qrContent,
+      categoryId,
+      activeBool,
+      page ? Number(page) : undefined,
+      pageSize ? Number(pageSize) : undefined,
+    );
   }
 
   @Get(':id')
@@ -30,6 +48,10 @@ export class ProductsController {
       description?: string;
       categoryId: string;
       requiresSerial?: boolean;
+      barcode?: string;
+      qrContent?: string;
+      unit?: string;
+      minStock?: number;
     },
     @CurrentUser() actor: AuthUser,
   ) {
@@ -47,6 +69,10 @@ export class ProductsController {
       categoryId?: string;
       requiresSerial?: boolean;
       active?: boolean;
+      barcode?: string;
+      qrContent?: string;
+      unit?: string;
+      minStock?: number;
     },
     @CurrentUser() actor: AuthUser,
   ) {
