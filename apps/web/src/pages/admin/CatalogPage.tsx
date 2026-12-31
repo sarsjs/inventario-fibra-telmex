@@ -63,12 +63,13 @@ export function CatalogPage() {
   const [catUnit, setCatUnit] = useState('');
   const [showCatForm, setShowCatForm] = useState(false);
 
-  const VALID_UNITS = ['piece', 'meter', 'kg', 'roll'];
+  const VALID_UNITS = ['piece', 'meter', 'kg', 'roll', 'paquete'];
   const UNIT_LABELS: Record<string, string> = {
     piece: 'Pieza',
     meter: 'Metro',
     kg: 'Kilogramo',
     roll: 'Rollo',
+    paquete: 'Paquete',
   };
 
   const cats = useQuery({

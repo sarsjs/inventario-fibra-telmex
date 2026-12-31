@@ -96,7 +96,19 @@ const STATUS_TONE = {
   pending: 'bg-amber-400/10 text-amber-300 ring-amber-400/20',
 };
 
-const CATEGORY_NAMES = ['ONT', 'Fibra óptica', 'Conectividad', 'Instalación'];
+const CATEGORY_NAMES = [
+  'ONT',
+  'Fibra óptica',
+  'Conectividad',
+  'Instalación',
+  'Materiales de instalación FTTH',
+  'Herrajes y accesorios',
+  'Cable y fibra óptica',
+  'Conectores y consumibles',
+  'Equipos ONT y equipos de red',
+  'Herramientas y materiales auxiliares',
+  'Otros materiales Telmex identificados',
+];
 
 function makeOntUnits() {
   return Array.from({ length: 38 }, (_, index) => {
@@ -107,12 +119,7 @@ function makeOntUnits() {
     if (index >= 28 && index < 34) {
       status = 'assigned';
       holder = index % 2 ? 'Ana Torres' : 'Luis Hernández';
-      folio =
-        index % 2
-          ? 'DEL-2026-0842'
-          : index === 30
-            ? 'DEL-2026-0839'
-            : 'DEL-2026-0845';
+      folio = index % 2 ? 'DEL-2026-0842' : index === 30 ? 'DEL-2026-0839' : 'DEL-2026-0845';
     } else if (index >= 34 && index < 37) {
       status = 'installed';
       holder = index === 35 ? 'Jorge Ramírez' : 'Luis Hernández';
@@ -257,6 +264,272 @@ function createInitialData() {
         stock: 12,
         min: 5,
       },
+      // ── 26 materiales del Catálogo Maestro FTTH Telmex ──
+      // Datos transcritos del catálogo oficial Telmex (25 de diciembre de 2026).
+      // Códigos y descripciones son datos oficiales; categorías y unidades son
+      // propuestas del equipo y deben confirmarse antes de importar a producción.
+      // No se registran existencias iniciales (stock: 0, min: 0) porque la
+      // fotografía no contiene cantidades de inventario.
+      {
+        id: 'cm-01',
+        sku: '10009337',
+        name: 'TAQUETE DE PLASTICO',
+        category: 'Herrajes y accesorios',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-02',
+        sku: '10000377',
+        name: 'ARGOLLA P/CORDON DE ACOMETIDA',
+        category: 'Herrajes y accesorios',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-03',
+        sku: '10000381',
+        name: 'CADENA P/DISTRIBUCION',
+        category: 'Herrajes y accesorios',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-04',
+        sku: '10000430',
+        name: 'CINTA 19 MM. NEGRA C/ADHESIVO PVC',
+        category: 'Conectores y consumibles',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-05',
+        sku: '10000713',
+        name: 'CINTURON NYLON MEDIANO 193 MM.',
+        category: 'Herramientas y materiales auxiliares',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-06',
+        sku: '10000715',
+        name: 'CINTURON NYLON GRANDE 358 MM.',
+        category: 'Herramientas y materiales auxiliares',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-07',
+        sku: '10000757',
+        name: 'TUBO PROT. RAN. P/COR. PARALELO EXTERIOR',
+        category: 'Cable y fibra óptica',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-08',
+        sku: '1028122',
+        name: 'CLIP PLAST TRANSP C/ADHES PAQ C/20 PZA.',
+        category: 'Conectores y consumibles',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-09',
+        sku: '1000312',
+        name: 'LUBRICANTE PARA CABLEADO INTERIOR',
+        category: 'Conectores y consumibles',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-10',
+        sku: '1034445',
+        name: 'ROSETA TEL PARA F.O. CON ACOPLADOR UPC',
+        category: 'Equipos ONT y equipos de red',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-11',
+        sku: '1035043',
+        name: 'CIERRE CONEX BAJAN OPTI C/ACOP OPT SC-SC',
+        category: 'Conectores y consumibles',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-12',
+        sku: '1035461',
+        name: 'CAJA ALMACENAMIENTO SOBRANTE CORDON OPTICO',
+        category: 'Materiales de instalación FTTH',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-13',
+        sku: '1035563',
+        name: 'MANGA TERMOCON 45MM PROT EMPA FUSION FO',
+        category: 'Conectores y consumibles',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-14',
+        sku: '1035857',
+        name: 'PIGTAIL SC/UPC DE 900 MICRAS FIB UNIM 1M',
+        category: 'Cable y fibra óptica',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-15',
+        sku: '1036183',
+        name: 'SUJETADOR P/COR/OPTIC REDOND 3MM C/100P',
+        category: 'Herrajes y accesorios',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-16',
+        sku: '1036185',
+        name: 'CORD ACOMET REDONDO 3MM FO G657A2 NEGR',
+        category: 'Cable y fibra óptica',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-17',
+        sku: '1052261',
+        name: 'CORD ACOMET REDONDO 3MM FO G657A2 500MTS',
+        category: 'Cable y fibra óptica',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-18',
+        sku: '1373580',
+        name: 'TENSOR C/GANCHO P/CORD ACOM OPT 3MM',
+        category: 'Herrajes y accesorios',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-19',
+        sku: '1040582',
+        name: 'ROSETA MODULAR DOBLE 2 CONECTORES RJ-11',
+        category: 'Equipos ONT y equipos de red',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-20',
+        sku: '1044277',
+        name: 'SELLO PASAMUROS P/CORDON ACOM OPT P/FTTH',
+        category: 'Materiales de instalación FTTH',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-21',
+        sku: '1462870',
+        name: 'CORDON OPT CONTRA ROEDORES FIBRA G657A2',
+        category: 'Cable y fibra óptica',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-22',
+        sku: '1038076',
+        name: 'CABLE TELEFONICO RJ11',
+        category: 'Cable y fibra óptica',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-23',
+        sku: '1034378',
+        name: 'JUMPER OPTICO P/MANTENIMIENTO 2 MTS',
+        category: 'Cable y fibra óptica',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-24',
+        sku: '1030875',
+        name: 'TOALLAS ALCOHOL ISOPROPILICO',
+        category: 'Conectores y consumibles',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-25',
+        sku: '1049553',
+        name: 'CONECTOR MECANICO',
+        category: 'Conectores y consumibles',
+        type: 'general',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
+      {
+        id: 'cm-26',
+        sku: '1468270',
+        name: 'ONT HG8245H Q2',
+        category: 'Equipos ONT y equipos de red',
+        type: 'serial',
+        units: [],
+        stock: 0,
+        min: 0,
+      },
     ],
     users: [
       {
@@ -297,7 +570,8 @@ function createInitialData() {
         folio: 'DEL-2026-0845',
         installer: 'Luis Hernández',
         warehouse: 'Almacén Central Cuernavaca',
-        items: 'ZTEG123456729 (ONT ZTE), ZTEG123456733 (ONT ZTE), BOB-2026-084 (640 m), BOB-2026-201 (860 m)',
+        items:
+          'ZTEG123456729 (ONT ZTE), ZTEG123456733 (ONT ZTE), BOB-2026-084 (640 m), BOB-2026-201 (860 m)',
         status: 'Verificada',
         gps: 'Precisión: 4 m',
         spoofed: false,
@@ -650,10 +924,7 @@ export default function InventarioFibraTelmex() {
   const currentMonthDeliveries = data.deliveries.filter((delivery) => {
     const createdAt = new Date(delivery.createdAt);
     const now = new Date();
-    return (
-      createdAt.getFullYear() === now.getFullYear() &&
-      createdAt.getMonth() === now.getMonth()
-    );
+    return createdAt.getFullYear() === now.getFullYear() && createdAt.getMonth() === now.getMonth();
   });
   const categorySummary = CATEGORY_NAMES.map((category) => {
     const products = data.products.filter((product) => product.category === category);
@@ -916,7 +1187,9 @@ export default function InventarioFibraTelmex() {
                     <div className="mb-4 flex items-center justify-between">
                       <div>
                         <h2 className="font-extrabold text-white">Tendencia de movimientos</h2>
-                        <p className="text-xs text-slate-500">Gráfica ilustrativa · aún no hay histórico diario en esta muestra</p>
+                        <p className="text-xs text-slate-500">
+                          Gráfica ilustrativa · aún no hay histórico diario en esta muestra
+                        </p>
                       </div>
                       <BarChart3 className="h-5 w-5 text-cyan-300" />
                     </div>
@@ -954,19 +1227,19 @@ export default function InventarioFibraTelmex() {
                           'bg-indigo-400',
                         ];
                         return (
-                        <div key={item.label}>
-                          <div className="mb-1 flex justify-between text-xs">
-                            <span className="text-slate-300">{item.label}</span>
-                            <span className="font-mono text-slate-500">{item.value}</span>
+                          <div key={item.label}>
+                            <div className="mb-1 flex justify-between text-xs">
+                              <span className="text-slate-300">{item.label}</span>
+                              <span className="font-mono text-slate-500">{item.value}</span>
+                            </div>
+                            <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+                              <div
+                                className={'h-full rounded-full ' + colors[index % colors.length]}
+                                style={{ width: item.percent + '%' }}
+                              />
+                            </div>
                           </div>
-                          <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-                            <div
-                              className={'h-full rounded-full ' + colors[index % colors.length]}
-                              style={{ width: item.percent + '%' }}
-                            />
-                          </div>
-                        </div>
-                      );
+                        );
                       })}
                     </div>
                   </Panel>
@@ -1456,7 +1729,8 @@ export default function InventarioFibraTelmex() {
                       </p>
                     </div>
                     <Badge tone="amber">
-                      {data.requests.filter((item) => item.status === 'Pendiente').length} pendientes
+                      {data.requests.filter((item) => item.status === 'Pendiente').length}{' '}
+                      pendientes
                     </Badge>
                   </div>
                   {data.requests.length === 0 ? (
@@ -1632,7 +1906,9 @@ export default function InventarioFibraTelmex() {
                             </div>
                             <div className="mt-3 flex flex-wrap gap-2">
                               <Button
-                                disabled={unit.remainingMeters <= 0 || unit.status === 'return_pending'}
+                                disabled={
+                                  unit.remainingMeters <= 0 || unit.status === 'return_pending'
+                                }
                                 onClick={() => setModal({ type: 'consume', unitId: unit.id })}
                               >
                                 <ScissorsIcon />
@@ -2014,8 +2290,7 @@ export default function InventarioFibraTelmex() {
           unit={activeInstallerUnits.find((item) => item.id === modal.unitId)}
           onClose={closeModal}
           onSave={(unit, condition) => {
-            const folio =
-              'RET-2026-' + String(40 + data.returns.length).padStart(4, '0');
+            const folio = 'RET-2026-' + String(40 + data.returns.length).padStart(4, '0');
             setData((current) => ({
               ...current,
               returns: [
@@ -2037,9 +2312,7 @@ export default function InventarioFibraTelmex() {
               updateProduct(product.id, (current) => ({
                 ...current,
                 units: current.units.map((entry) =>
-                  entry.id === unit.id
-                    ? { ...entry, status: 'return_pending', folio }
-                    : entry,
+                  entry.id === unit.id ? { ...entry, status: 'return_pending', folio } : entry,
                 ),
               }));
             addAudit({
@@ -2145,7 +2418,8 @@ function KpiDetailModal({ metric, data, onClose }) {
   };
   const products = data.products;
   let rows = [];
-  const note = 'Datos locales de muestra. En producción el desglose debe consultarse desde el inventario real.';
+  const note =
+    'Datos locales de muestra. En producción el desglose debe consultarse desde el inventario real.';
 
   if (metric.key === 'products') {
     rows = products.map((product) => ({
@@ -2193,23 +2467,34 @@ function KpiDetailModal({ metric, data, onClose }) {
       .filter((product) => getAvailableStock(product) <= product.min)
       .map((product) => ({
         title: product.name,
-        detail: product.sku + ' · mínimo ' + product.min + ' · faltan ' + Math.max(0, product.min - getAvailableStock(product)) + ' para el mínimo',
+        detail:
+          product.sku +
+          ' · mínimo ' +
+          product.min +
+          ' · faltan ' +
+          Math.max(0, product.min - getAvailableStock(product)) +
+          ' para el mínimo',
         value: getAvailableStock(product).toLocaleString('es-MX') + ' disponibles',
         tone: 'red',
       }));
   } else if (metric.key === 'deliveries') {
-    rows = data.deliveries
-      .filter(inCurrentMonth)
-      .map((delivery) => ({
-        title: delivery.folio + ' · ' + delivery.installer,
-        detail: delivery.items + ' · ' + timestamp(delivery.createdAt),
-        value: delivery.spoofed ? 'Alerta GPS' : delivery.status,
-        tone: delivery.spoofed ? 'red' : 'green',
-      }));
+    rows = data.deliveries.filter(inCurrentMonth).map((delivery) => ({
+      title: delivery.folio + ' · ' + delivery.installer,
+      detail: delivery.items + ' · ' + timestamp(delivery.createdAt),
+      value: delivery.spoofed ? 'Alerta GPS' : delivery.status,
+      tone: delivery.spoofed ? 'red' : 'green',
+    }));
   } else if (metric.key === 'returns') {
     rows = data.returns.map((item) => ({
       title: item.serial + ' · ' + item.folio,
-      detail: item.installer + ' · ' + item.remaining + ' m / ' + item.original + ' m · ' + item.condition,
+      detail:
+        item.installer +
+        ' · ' +
+        item.remaining +
+        ' m / ' +
+        item.original +
+        ' m · ' +
+        item.condition,
       value: 'Verificación pendiente',
       tone: 'amber',
     }));
@@ -2218,21 +2503,38 @@ function KpiDetailModal({ metric, data, onClose }) {
       .filter((event) => event.spoofed)
       .map((event) => ({
         title: event.action + ' · ' + event.folio,
-        detail: event.user + ' · ' + event.device + ' · ' + event.coordinates + ' · ' + timestamp(event.at),
+        detail:
+          event.user +
+          ' · ' +
+          event.device +
+          ' · ' +
+          event.coordinates +
+          ' · ' +
+          timestamp(event.at),
         value: 'GPS simulado',
         tone: 'red',
       }));
   }
 
   return (
-    <Modal title={metric.label} subtitle={metric.value + ' · desglose de la muestra'} onClose={onClose}>
+    <Modal
+      title={metric.label}
+      subtitle={metric.value + ' · desglose de la muestra'}
+      onClose={onClose}
+    >
       <p className="mb-3 text-xs text-slate-500">{note}</p>
       {rows.length === 0 ? (
-        <Empty title="Sin registros para mostrar" detail="No hay elementos con este estado en la muestra actual." />
+        <Empty
+          title="Sin registros para mostrar"
+          detail="No hay elementos con este estado en la muestra actual."
+        />
       ) : (
         <div className="max-h-[60dvh] space-y-2 overflow-y-auto">
           {rows.map((row) => (
-            <article key={row.title} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3">
+            <article
+              key={row.title}
+              className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3"
+            >
               <div className="min-w-0 flex-1">
                 <h3 className="font-bold text-white">{row.title}</h3>
                 <p className="mt-1 break-words text-xs text-slate-400">{row.detail}</p>
@@ -2322,7 +2624,9 @@ function SeriesModal({ product, onClose, onLife }) {
                 <p className="mt-1 truncate text-xs text-slate-500">
                   {unit.holder || 'Sin asignar'}
                   {unit.folio ? ' · ' + unit.folio : ''}
-                  {unit.remainingMeters != null ? ' · ' + unit.remainingMeters + ' m restantes' : ''}
+                  {unit.remainingMeters != null
+                    ? ' · ' + unit.remainingMeters + ' m restantes'
+                    : ''}
                 </p>
               </div>
               <Badge
@@ -2345,14 +2649,27 @@ function SeriesModal({ product, onClose, onLife }) {
               <div className="w-full">
                 <div className="mb-1 flex justify-between text-[11px]">
                   <span className="text-slate-500">Metros restantes</span>
-                  <span className={'font-mono font-bold ' + meterTone(unit.remainingMeters, unit.originalMeters)}>
+                  <span
+                    className={
+                      'font-mono font-bold ' + meterTone(unit.remainingMeters, unit.originalMeters)
+                    }
+                  >
                     {unit.remainingMeters} / {unit.originalMeters} m
                   </span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-slate-800">
                   <div
-                    className={'h-full rounded-full ' + meterBarTone(unit.remainingMeters, unit.originalMeters)}
-                    style={{ width: Math.max(0, Math.min(100, (unit.remainingMeters / unit.originalMeters) * 100)) + '%' }}
+                    className={
+                      'h-full rounded-full ' +
+                      meterBarTone(unit.remainingMeters, unit.originalMeters)
+                    }
+                    style={{
+                      width:
+                        Math.max(
+                          0,
+                          Math.min(100, (unit.remainingMeters / unit.originalMeters) * 100),
+                        ) + '%',
+                    }}
                   />
                 </div>
               </div>
@@ -2371,9 +2688,7 @@ function LifeModal({ product, unitId, data, onClose }) {
   const unit = product?.units.find((item) => item.id === unitId);
   if (!unit) return null;
   const relatedDeliveries = data.deliveries.filter((delivery) =>
-    delivery.items
-      .split(',')
-      .some((item) => item.trim().startsWith(unit.serial)),
+    delivery.items.split(',').some((item) => item.trim().startsWith(unit.serial)),
   );
   const relatedAudit = data.audit.filter(
     (event) => event.serial === unit.serial || event.serials?.includes(unit.serial),
@@ -3020,7 +3335,9 @@ function DeliverModal({ data, request, onClose, onDeliver }) {
               ? selectedUnits.length === 0 || (request && selectedUnits.length > request.quantity)
               : Number(quantity) < 1 || Number(quantity) > (product?.stock || 0)
           }
-          onClick={() => onDeliver(installer, productId, selectedUnits, Number(quantity), request?.id)}
+          onClick={() =>
+            onDeliver(installer, productId, selectedUnits, Number(quantity), request?.id)
+          }
         >
           <Truck className="h-4 w-4" />
           Confirmar entrega
@@ -3215,7 +3532,8 @@ function CompleteInstallModal({ data, folio, onClose, onComplete }) {
       onClose={onClose}
     >
       <p className="mb-3 text-sm text-slate-400">
-        Marca los equipos instalados. Las bobinas son consumibles: registra sus metros en “Mi material”; no se marcarán como instaladas.
+        Marca los equipos instalados. Las bobinas son consumibles: registra sus metros en “Mi
+        material”; no se marcarán como instaladas.
       </p>
       <div className="space-y-2">
         {equipmentSerials.map((serial) => (

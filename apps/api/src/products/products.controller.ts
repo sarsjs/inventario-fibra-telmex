@@ -20,7 +20,18 @@ export class ProductsController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
   ) {
-    const activeBool = active === 'true' || active === '1' || active === 'yes';
+    // Distingue entre parámetro ausente (undefined), true y false.
+    // - Parámetro ausente: no filtra por active (muestra todos los productos).
+    // - 'true'/'1'/'yes': solo productos activos.
+    // - 'false'/'0'/'no': solo productos inactivos.
+    const activeBool =
+      active === undefined
+        ? undefined
+        : active === 'true' || active === '1' || active === 'yes'
+          ? true
+          : active === 'false' || active === '0' || active === 'no'
+            ? false
+            : undefined;
     return this.productsService.findAll(
       search,
       barcode,

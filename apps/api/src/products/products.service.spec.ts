@@ -170,6 +170,34 @@ describe('ProductsService.findAll', () => {
     expect(whereArg!.active).toBe(true);
   });
 
+  it('no filtra por estado cuando active es undefined (muestra todos)', async () => {
+    const { prisma, product } = makePrisma();
+    product.findMany.mockResolvedValue([baseProduct, { ...baseProduct, id: 'p2', active: false }]);
+    product.count.mockResolvedValue(2);
+
+    const svc = new ProductsService(prisma, makeAudit());
+    const result = await svc.findAll(undefined, undefined, undefined, undefined, undefined);
+
+    const whereArg = product.findMany.mock.calls[0]?.[0]?.where;
+    expect(whereArg?.active).toBeUndefined();
+    expect(result.data).toHaveLength(2);
+  });
+
+  it('filtra solo productos inactivos cuando active es false', async () => {
+    const inactive = { ...baseProduct, id: 'p2', active: false };
+    const { prisma, product } = makePrisma();
+    product.findMany.mockResolvedValue([inactive]);
+    product.count.mockResolvedValue(1);
+
+    const svc = new ProductsService(prisma, makeAudit());
+    const result = await svc.findAll(undefined, undefined, undefined, undefined, false);
+
+    const whereArg = product.findMany.mock.calls[0]?.[0]?.where;
+    expect(whereArg!.active).toBe(false);
+    expect(result.data).toHaveLength(1);
+    expect(result.data[0]!.active).toBe(false);
+  });
+
   it('pagina correctamente con page y pageSize', async () => {
     const { prisma, product } = makePrisma();
     product.findMany.mockResolvedValue([baseProduct]);
