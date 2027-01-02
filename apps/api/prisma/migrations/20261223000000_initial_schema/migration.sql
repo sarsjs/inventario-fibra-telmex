@@ -72,6 +72,10 @@ CREATE TABLE "products" (
     "sku" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
+    "barcode" TEXT,
+    "qrContent" TEXT,
+    "unit" TEXT,
+    "minStock" DECIMAL(65,30) DEFAULT 0,
     "category_id" TEXT NOT NULL,
     "requires_serial" BOOLEAN NOT NULL DEFAULT false,
     "active" BOOLEAN NOT NULL DEFAULT true,
@@ -159,6 +163,8 @@ CREATE UNIQUE INDEX "categories_name_key" ON "categories"("name");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "products_sku_key" ON "products"("sku");
+CREATE UNIQUE INDEX "products_barcode_key" ON "products"("barcode");
+CREATE UNIQUE INDEX "products_qrContent_key" ON "products"("qrContent");
 
 -- CreateIndex
 CREATE INDEX "products_category_id_idx" ON "products"("category_id");
