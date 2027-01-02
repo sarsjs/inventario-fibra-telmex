@@ -1,16 +1,21 @@
 /**
  * Componente de escaneo de codigos QR y barras usando BarcodeDetector API nativa.
- * Si el navegador no lo soporta (iOS Safari, Firefox), muestra alternativa de entrada manual.
+ *
+ * Procesa imagenes estaticas seleccionadas desde el selector de archivos o la
+ * galeria del dispositivo. NO implementa lectura continua en tiempo real desde
+ * la camara: el adaptador BarcodeDetector analiza un archivo de imagen ya
+ * capturado. En navegadores sin soporte (iOS Safari, Firefox) se ofrece
+ * entrada manual de texto mediante un input.
  */
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { barcodeDetector } from '../../lib/barcode-detector';
 
 export type BarcodeScannerProps = {
-  /** Callback con el valor escaneado. */
+  /** Callback con el valor escaneado y su formato. */
   onScan?: (value: string, format: string) => void;
-  /** Si el escáner está deshabilitado. */
+  /** Si el escaner esta deshabilitado. */
   disabled?: boolean;
-  /** Texto del botón de escaneo. */
+  /** Texto del boton de escaneo. */
   label?: string;
   /** Clase CSS adicional. */
   className?: string;
@@ -19,7 +24,7 @@ export type BarcodeScannerProps = {
 export function BarcodeScanner({
   onScan,
   disabled = false,
-  label = 'Escanear código QR o de barras',
+  label = 'Escanear codigo QR o de barras',
   className = '',
 }: BarcodeScannerProps) {
   const [supported, setSupported] = useState<boolean | null>(null);
@@ -28,11 +33,17 @@ export function BarcodeScanner({
   const [error, setError] = useState<string | null>(null);
   const [lastScanned, setLastScanned] = useState<string>('');
 
+  const scanFileInputRef = useRef<HTMLInputElement>(null);
+  const galleryFileInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     barcodeDetector
       .init()
       .then((f) => {
-        setSupported(true);
+        // init() resuelve incluso cuando BarcodeDetector no existe (devuelve []).
+        // La fuente de verdad de soporte es barcodeDetector.supported, definida
+        // en makeAdapter() segun typeof BarcodeDetector !== 'undefined'.
+        setSupported(barcodeDetector.supported);
         setFormats(f);
       })
       .catch(() => {
@@ -43,22 +54,22 @@ export function BarcodeScanner({
   const scanFile = useCallback(
     async (file: File) => {
       setError(null);
+      setIsScanning(true);
       try {
         const results = await barcodeDetector.scan(file);
         if (results.length === 0) {
-          setError('No se detectó ningún código en la imagen.');
+          setError('No se detecto ningun codigo en la imagen.');
           return;
         }
-        // Usar el primer resultado válido que no sea duplicado consecutivo
         const result = results.find((r) => r.value !== lastScanned) ?? results[0];
         if (!result) {
-          setError('No se detectó ningún código válido en la imagen.');
+          setError('No se detecto ningun codigo valido en la imagen.');
           return;
         }
         setLastScanned(result.value);
         if (onScan) onScan(result.value, result.format);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Error al escanear el código.');
+        setError(err instanceof Error ? err.message : 'Error al escanear el codigo.');
       } finally {
         setIsScanning(false);
       }
@@ -70,11 +81,22 @@ export function BarcodeScanner({
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const f = event.target.files?.[0];
       if (!f) return;
-      setIsScanning(true);
       void scanFile(f);
     },
     [scanFile],
   );
+
+  /** Abre el selector de archivo asociado al boton principal de escaneo. */
+  const openScanFile = useCallback(() => {
+    setError(null);
+    scanFileInputRef.current?.click();
+  }, []);
+
+  /** Abre el selector de archivo asociado al boton de galeria. */
+  const openGalleryFile = useCallback(() => {
+    setError(null);
+    galleryFileInputRef.current?.click();
+  }, []);
 
   return (
     <div className={className}>
@@ -85,39 +107,26 @@ export function BarcodeScanner({
       {supported === false && (
         <div className="rounded-xl border border-slate-700 bg-slate-800 p-4">
           <p className="text-sm text-slate-300 mb-3">
-            El escaneo con cámara no está disponible en este navegador.
+            El escaneo de codigos no esta disponible en este navegador.
+          </p>
+          <p className="text-sm text-slate-400 mb-3">
+            El navegador no soporta la API BarcodeDetector, por lo que no se puede analizar imagenes
+            de codigos QR o de barras.
           </p>
           <label className="block cursor-pointer">
-            <button
-              type="button"
-              disabled={disabled}
-              className="w-full min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm text-slate-300 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-slate-700"
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                className="h-5 w-5 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M1 1l22 22" />
-                <path d="M22 1l-22 22" />
-              </svg>
-              {label} (entrada manual)
-            </button>
             <input
-              type="file"
-              accept="image/*"
-              onChange={handleFileInput}
-              className="hidden"
+              type="text"
+              placeholder="Escribe el codigo QR o de barras manualmente"
               disabled={disabled}
+              className="w-full min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm text-slate-300 disabled:opacity-50 disabled:cursor-not-allowed"
+              onChange={(e) => {
+                const value = e.target.value.trim();
+                if (value && onScan) onScan(value, 'manual');
+              }}
             />
           </label>
           <p className="mt-2 text-xs text-slate-500">
-            Captura una foto del código QR o de barras y el sistema intentará leerlo.
+            Ingresa el codigo alfanumerico impreso junto al codigo QR o de barras.
           </p>
         </div>
       )}
@@ -128,11 +137,8 @@ export function BarcodeScanner({
             <button
               type="button"
               disabled={disabled || isScanning}
-              onClick={() => {
-                setError(null);
-                setIsScanning(true);
-              }}
-              className={`w-full sm:w-auto min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm text-slate-300 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-slate-700`}
+              onClick={openScanFile}
+              className="w-full sm:w-auto min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm text-slate-300 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-slate-700"
             >
               <svg
                 aria-hidden="true"
@@ -150,6 +156,7 @@ export function BarcodeScanner({
               {label}
             </button>
             <input
+              ref={scanFileInputRef}
               type="file"
               accept="image/*"
               onChange={handleFileInput}
@@ -162,10 +169,7 @@ export function BarcodeScanner({
             <button
               type="button"
               disabled={disabled || isScanning}
-              onClick={() => {
-                setError(null);
-                setIsScanning(true);
-              }}
+              onClick={openGalleryFile}
               className="w-full min-h-12 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm text-slate-300 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-slate-700"
             >
               <svg
@@ -184,6 +188,7 @@ export function BarcodeScanner({
               Seleccionar imagen
             </button>
             <input
+              ref={galleryFileInputRef}
               type="file"
               accept="image/*"
               onChange={handleFileInput}

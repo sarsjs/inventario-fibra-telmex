@@ -1,7 +1,7 @@
 /**
- * Componente de captura fotográfica para PWA móvil.
- * Soporta cámara trasera, selección desde galería, vista previa y validación.
- * Diseñado para Android Chrome e iOS Safari.
+ * Componente de captura fotografica para PWA movil.
+ * Soporta camara trasera, seleccion desde galeria, vista previa y validacion.
+ * Disenado para Android Chrome e iOS Safari.
  */
 import { useState, useCallback, useRef, useEffect } from 'react';
 
@@ -23,7 +23,7 @@ export type CameraCaptureProps = {
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 export function CameraCapture({
-  label = 'Tomar foto o seleccionar de la galería',
+  label = 'Tomar foto o seleccionar de la galeria',
   initialFile = null,
   maxSizeMB = 10,
   onCapture,
@@ -38,6 +38,7 @@ export function CameraCapture({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const videoReadyRef = useRef(false);
 
   const stopStream = useCallback(() => {
     if (streamRef.current) {
@@ -46,6 +47,7 @@ export function CameraCapture({
     }
     setIsCameraOpen(false);
     setCameraError(null);
+    videoReadyRef.current = false;
   }, []);
 
   useEffect(() => {
@@ -54,6 +56,26 @@ export function CameraCapture({
       void stopStream();
     };
   }, [previewUrl, stopStream]);
+
+  /** Adjunta el stream al elemento video una vez que ambos existen. */
+  useEffect(() => {
+    if (!streamRef.current || !videoRef.current) return;
+
+    const video = videoRef.current;
+    video.srcObject = streamRef.current;
+
+    const handleLoadedMetadata = () => {
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        videoReadyRef.current = true;
+      }
+    };
+
+    video.addEventListener('loadedmetadata', handleLoadedMetadata);
+
+    return () => {
+      video?.removeEventListener('loadedmetadata', handleLoadedMetadata);
+    };
+  }, [isCameraOpen]);
 
   const validateFile = useCallback(
     (
@@ -96,18 +118,16 @@ export function CameraCapture({
         video: { facingMode: 'environment' },
       });
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
       setIsCameraOpen(true);
     } catch (err) {
-      setCameraError(err instanceof Error ? err.message : 'No se pudo acceder a la cámara.');
+      setCameraError(err instanceof Error ? err.message : 'No se pudo acceder a la camara.');
     }
   }, []);
 
   const capturePhoto = useCallback(() => {
-    if (!videoRef.current) return;
     const video = videoRef.current;
+    if (!video || !videoReadyRef.current) return;
+
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
@@ -120,7 +140,7 @@ export function CameraCapture({
         if (!blob) return;
         const detected = blob.type as CameraCaptureResult['mimeType'];
         if (!ALLOWED_TYPES.includes(detected)) {
-          setCameraError('Formato de imagen no soportado por la cámara.');
+          setCameraError('Formato de imagen no soportado por la camara.');
           return;
         }
         const f = new File([blob], `captura-${Date.now()}.${detected.split('/')[1]}`, {
@@ -210,7 +230,7 @@ export function CameraCapture({
           </button>
           {!supported && (
             <p className="mt-1 text-xs text-slate-500">
-              Cámara no disponible en este navegador. Usa la selección de archivo a continuación.
+              Camara no disponible en este navegador. Usa la seleccion de archivo a continuacion.
             </p>
           )}
           <input
@@ -236,7 +256,7 @@ export function CameraCapture({
             <button
               type="button"
               onClick={capturePhoto}
-              disabled={!videoRef.current || !streamRef.current}
+              disabled={!videoRef.current || !videoReadyRef.current || !streamRef.current}
               className="min-h-12 rounded-full bg-sky-600 px-6 py-3 text-sm font-bold text-slate-950 disabled:opacity-40 hover:bg-sky-500"
             >
               Capturar
