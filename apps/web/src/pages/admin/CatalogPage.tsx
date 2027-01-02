@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, useCallback } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { apiRequest } from '../../lib/api';
+import { BarcodeScanner } from '../../components/mobile/BarcodeScanner';
 
 interface Category {
   id: string;
@@ -44,6 +45,8 @@ export function CatalogPage() {
   const [catFilter, setCatFilter] = useState('');
   const [activeFilter, setActiveFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [scanInput, setScanInput] = useState('');
+  const [scanMode, setScanMode] = useState<'none' | 'sku' | 'barcode' | 'qrContent'>('none');
   const [editMode, setEditMode] = useState<Mode | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -207,8 +210,34 @@ export function CatalogPage() {
     setBarcode('');
     setQrContent('');
     setReqSerial(false);
+    setScanInput('');
+    setScanMode('none');
     setIsActive(true);
   }, []);
+
+  const handleScanResult = useCallback(
+    (value: string) => {
+      setScanInput(value);
+      if (scanMode === 'sku') {
+        setSku(value);
+        setEditMode('create');
+        resetForm();
+        setSku(value);
+        setScanMode('none');
+      } else if (scanMode === 'barcode') {
+        setBarcode(value);
+        setScanMode('none');
+      } else if (scanMode === 'qrContent') {
+        setQrContent(value);
+        setScanMode('none');
+      } else {
+        setSearch(value);
+        setPage(1);
+        setScanMode('none');
+      }
+    },
+    [scanMode, resetForm],
+  );
 
   const handleEdit = (product: Product) => {
     setEditMode('edit');
@@ -335,6 +364,60 @@ export function CatalogPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Escáner de códigos */}
+      {editMode === null && (
+        <div className="rounded-xl border border-slate-700 bg-slate-900 p-4">
+          <h2 className="text-lg font-bold text-white mb-3">Escanear código QR o de barras</h2>
+          <p className="text-sm text-slate-400 mb-3">
+            Escanea el código de un producto para buscarlo en el catálogo o copiar su código a un
+            campo.
+          </p>
+          <BarcodeScanner
+            onScan={(value) => {
+              handleScanResult(value);
+            }}
+            disabled={editMode !== null}
+            label="Escanear código de producto"
+          />
+          {scanInput && (
+            <div className="mt-3 rounded-lg bg-sky-900/30 border border-sky-800/50 px-3 py-2">
+              <p className="text-xs text-sky-300 font-medium">Código leído:</p>
+              <p className="text-sm text-white font-mono break-all">{scanInput}</p>
+              <button
+                type="button"
+                onClick={() => setScanInput('')}
+                className="mt-1 text-xs text-sky-400 underline hover:text-sky-300"
+              >
+                Limpiar
+              </button>
+            </div>
+          )}
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setScanMode('sku')}
+              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-700"
+            >
+              Usar como SKU
+            </button>
+            <button
+              type="button"
+              onClick={() => setScanMode('barcode')}
+              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-700"
+            >
+              Usar como código de barras
+            </button>
+            <button
+              type="button"
+              onClick={() => setScanMode('qrContent')}
+              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-700"
+            >
+              Usar como QR
+            </button>
+          </div>
         </div>
       )}
 
