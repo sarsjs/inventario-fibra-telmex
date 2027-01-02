@@ -36,9 +36,9 @@ export function CameraCapture({
   );
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [videoReady, setVideoReady] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const videoReadyRef = useRef(false);
 
   const stopStream = useCallback(() => {
     if (streamRef.current) {
@@ -47,7 +47,7 @@ export function CameraCapture({
     }
     setIsCameraOpen(false);
     setCameraError(null);
-    videoReadyRef.current = false;
+    setVideoReady(false);
   }, []);
 
   useEffect(() => {
@@ -66,7 +66,7 @@ export function CameraCapture({
 
     const handleLoadedMetadata = () => {
       if (video.videoWidth > 0 && video.videoHeight > 0) {
-        videoReadyRef.current = true;
+        setVideoReady(true);
       }
     };
 
@@ -75,7 +75,7 @@ export function CameraCapture({
     return () => {
       video?.removeEventListener('loadedmetadata', handleLoadedMetadata);
     };
-  }, [isCameraOpen]);
+  }, []);
 
   const validateFile = useCallback(
     (
@@ -126,7 +126,7 @@ export function CameraCapture({
 
   const capturePhoto = useCallback(() => {
     const video = videoRef.current;
-    if (!video || !videoReadyRef.current) return;
+    if (!video || !videoReady) return;
 
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
@@ -152,7 +152,7 @@ export function CameraCapture({
       mimeType,
       0.92,
     );
-  }, [confirmFile, stopStream]);
+  }, [confirmFile, stopStream, videoReady]);
 
   const handleFileInput = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -256,7 +256,7 @@ export function CameraCapture({
             <button
               type="button"
               onClick={capturePhoto}
-              disabled={!videoRef.current || !videoReadyRef.current || !streamRef.current}
+              disabled={!videoRef.current || !videoReady || !streamRef.current}
               className="min-h-12 rounded-full bg-sky-600 px-6 py-3 text-sm font-bold text-slate-950 disabled:opacity-40 hover:bg-sky-500"
             >
               Capturar

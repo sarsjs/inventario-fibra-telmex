@@ -37,18 +37,15 @@ export function BarcodeScanner({
   const galleryFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    // El soporte de BarcodeDetector se conoce sincronicamente desde el adaptador
+    // (typeof BarcodeDetector !== 'undefined'). No es necesario esperar a init()
+    // para saber si el navegador lo soporta. init() solo se usa para obtener
+    // los formatos soportados.
+    setSupported(barcodeDetector.supported);
     barcodeDetector
       .init()
-      .then((f) => {
-        // init() resuelve incluso cuando BarcodeDetector no existe (devuelve []).
-        // La fuente de verdad de soporte es barcodeDetector.supported, definida
-        // en makeAdapter() segun typeof BarcodeDetector !== 'undefined'.
-        setSupported(barcodeDetector.supported);
-        setFormats(f);
-      })
-      .catch(() => {
-        setSupported(false);
-      });
+      .then((f) => setFormats(f))
+      .catch(() => setFormats([]));
   }, []);
 
   const scanFile = useCallback(
@@ -79,11 +76,12 @@ export function BarcodeScanner({
 
   const handleFileInput = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
+      if (disabled) return;
       const f = event.target.files?.[0];
       if (!f) return;
       void scanFile(f);
     },
-    [scanFile],
+    [disabled, scanFile],
   );
 
   /** Abre el selector de archivo asociado al boton principal de escaneo. */
