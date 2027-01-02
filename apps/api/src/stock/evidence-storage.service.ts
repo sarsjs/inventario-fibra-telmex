@@ -4,8 +4,6 @@ import { randomUUID } from 'node:crypto';
 
 export type EvidenceMimeType = 'image/jpeg' | 'image/png' | 'image/webp';
 
-const SUPABASE_PROJECT_ORIGIN = 'https://bccaoytzhkrbvswoeunn.supabase.co';
-
 @Injectable()
 export class EvidenceStorageService {
   constructor(private readonly config: ConfigService) {}
@@ -23,16 +21,24 @@ export class EvidenceStorageService {
     } catch {
       throw new ServiceUnavailableException('Evidence storage URL is invalid');
     }
+
+    // Only accept a plain HTTPS Supabase project origin. This prevents a
+    // misconfigured environment variable from turning storage calls into SSRF.
     if (
-      parsedUrl.origin !== SUPABASE_PROJECT_ORIGIN ||
       parsedUrl.protocol !== 'https:' ||
+      !parsedUrl.hostname.endsWith('.supabase.co') ||
+      parsedUrl.hostname === 'supabase.co' ||
+      parsedUrl.username ||
+      parsedUrl.password ||
+      parsedUrl.port ||
       parsedUrl.pathname !== '/' ||
       parsedUrl.search ||
       parsedUrl.hash
     ) {
       throw new ServiceUnavailableException('Evidence storage URL is invalid');
     }
-    return { url: SUPABASE_PROJECT_ORIGIN, key, bucket };
+
+    return { url: parsedUrl.origin, key, bucket };
   }
 
   decodeImage(
@@ -72,10 +78,10 @@ export class EvidenceStorageService {
   }
 
   async upload(path: string, bytes: Buffer, mimeType: EvidenceMimeType): Promise<void> {
-    const { key, bucket } = this.settings();
+    const { url, key, bucket } = this.settings();
     const safePath = this.objectPath(path);
     const response = await fetch(
-      `${SUPABASE_PROJECT_ORIGIN}/storage/v1/object/${encodeURIComponent(bucket)}/${safePath}`,
+      `${url}/storage/v1/object/${encodeURIComponent(bucket)}/${safePath}`,
       {
         method: 'POST',
         headers: {
@@ -90,8 +96,8 @@ export class EvidenceStorageService {
   }
 
   async remove(path: string): Promise<void> {
-    const { key, bucket } = this.settings();
-    await fetch(`${SUPABASE_PROJECT_ORIGIN}/storage/v1/object/${encodeURIComponent(bucket)}`, {
+    const { url, key, bucket } = this.settings();
+    await fetch(`${url}/storage/v1/object/${encodeURIComponent(bucket)}`, {
       method: 'DELETE',
       headers: { apikey: key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ prefixes: [path] }),
@@ -99,10 +105,10 @@ export class EvidenceStorageService {
   }
 
   async signedUrl(path: string): Promise<string> {
-    const { key, bucket } = this.settings();
+    const { url, key, bucket } = this.settings();
     const safePath = this.objectPath(path);
     const response = await fetch(
-      `${SUPABASE_PROJECT_ORIGIN}/storage/v1/object/sign/${encodeURIComponent(bucket)}/${safePath}`,
+      `${url}/storage/v1/object/sign/${encodeURIComponent(bucket)}/${safePath}`,
       {
         method: 'POST',
         headers: { apikey: key, 'Content-Type': 'application/json' },
@@ -114,7 +120,7 @@ export class EvidenceStorageService {
     if (!result.signedURL) throw new ServiceUnavailableException('Evidence link was not returned');
     return result.signedURL.startsWith('http')
       ? result.signedURL
-      : `${SUPABASE_PROJECT_ORIGIN}/storage/v1${result.signedURL}`;
+      : `${url}/storage/v1${result.signedURL}`;
   }
 
   path(scope: string, id: string, ext: string): string {
