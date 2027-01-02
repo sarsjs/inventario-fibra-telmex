@@ -6,11 +6,15 @@ import { EvidenceStorageService } from './evidence-storage.service';
 const storage = new EvidenceStorageService({} as ConfigService);
 const onePixelPng = 'iVBORw0KGgo=';
 
-function createStorage(url = 'https://yrdgdbquegujulbddrcs.supabase.co') {
+function createStorage(
+  url = 'https://yrdgdbquegujulbddrcs.supabase.co',
+  projectRef: string | undefined = 'yrdgdbquegujulbddrcs',
+) {
   return new EvidenceStorageService({
     get: (name: string) =>
       ({
         SUPABASE_URL: url,
+        SUPABASE_PROJECT_REF: projectRef,
         SUPABASE_SERVICE_ROLE_KEY: 'test-key',
         SUPABASE_BUCKET: 'inventario-evidencias',
       })[name],
@@ -39,6 +43,23 @@ describe('EvidenceStorageService', () => {
     const unsafeStorage = createStorage(url);
     await expect(
       unsafeStorage.upload('scope/id/file.png', Buffer.from('x'), 'image/png'),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('rejects a valid Supabase URL that does not match the expected test project', async () => {
+    const mismatchedStorage = createStorage('https://bccaoytzhkrbvswoeunn.supabase.co');
+    await expect(
+      mismatchedStorage.upload('scope/id/file.png', Buffer.from('x'), 'image/png'),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('rejects an invalid configured Supabase project reference', async () => {
+    const invalidReference = createStorage(
+      'https://yrdgdbquegujulbddrcs.supabase.co',
+      'not-a-valid-project-ref',
+    );
+    await expect(
+      invalidReference.upload('scope/id/file.png', Buffer.from('x'), 'image/png'),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
