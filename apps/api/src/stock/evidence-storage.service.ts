@@ -12,8 +12,11 @@ export class EvidenceStorageService {
     const configuredUrl = this.config.get<string>('SUPABASE_URL');
     const key = this.config.get<string>('SUPABASE_SERVICE_ROLE_KEY');
     const bucket = this.config.get<string>('SUPABASE_BUCKET');
+    const projectRef = this.config.get<string>('SUPABASE_PROJECT_REF');
     if (!configuredUrl || !key || !bucket)
       throw new ServiceUnavailableException('Evidence storage is not configured');
+    if (projectRef && !/^[a-z0-9]{20}$/.test(projectRef))
+      throw new ServiceUnavailableException('Evidence storage project reference is invalid');
 
     let parsedUrl: URL;
     try {
@@ -28,6 +31,7 @@ export class EvidenceStorageService {
       parsedUrl.protocol !== 'https:' ||
       !parsedUrl.hostname.endsWith('.supabase.co') ||
       parsedUrl.hostname === 'supabase.co' ||
+      (projectRef !== undefined && parsedUrl.hostname !== `${projectRef}.supabase.co`) ||
       parsedUrl.username ||
       parsedUrl.password ||
       parsedUrl.port ||
